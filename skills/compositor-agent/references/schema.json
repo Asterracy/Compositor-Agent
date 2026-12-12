@@ -1,0 +1,204 @@
+{
+  "version": 2,
+  "recipe": {
+    "source": "input (image, camera RAW, supported PSD/PSB or .comp path) OR canvas {width,height}",
+    "raw": "Optional RAW-only sliders. exposure -5..5, temperature Kelvin 1000..50000, tint -200..200, boost 0..1. Check inspect.asShot before using lensCorrection or highlightRecovery (bool) or noiseReduction 0..1.",
+    "steps": "Ordered array of {op, ...parameters}. Fields listed below. Case sensitive.",
+    "exports": "Default [comp,png]. Options comp, png, jpg, tiff, pdf, png16, tiff16, exr. Empty array for preview.",
+    "preview": "PNG long edge limit 1..4096, default 1200. Stats use this sample, excluding fully transparent pixels.",
+    "regions": "Up to 32 [x,y,width,height] crops of the final composite at native resolution",
+    "before": "bool, also save before.png and its stats",
+    "sources": "Up to 32 pixel layer names/UUIDs. Save original layer pixels and any grayscale mask separately.",
+    "quality": "JPEG 0..1 default 0.94 on white",
+    "variants": "variants command only. Object mapping each label to extra steps. Set exports: [] to compare cheaply.",
+    "masks": "Array of up to 32 unique layer references, including adjustments. Writes selection-N.png. selections contains estimated white coverage.",
+    "assess": "Automatically enabled for edits with input. Reports preview-scale deltas in clipping, shadow and edge metrics. Set before:true to also save the before frame.",
+    "proxy": "Use proxy RECIPE NEW_DIR for RAW, preview=256..4096. Keep coordinates in original pixels. Run the saved recipe.json for final outputs. No resize, crop, placement or final exports in proxy mode."
+  },
+  "coordinates": "Top left, x right, y down. Canvas dimensions integer pixels. Layer order bottom to top.",
+  "layerOptions": {
+    "common": "name, clipTo (pixel layer name or UUID, empty to clear), opacity 0..1, visible bool, mask, maskEnabled bool, parent (group name/UUID or empty for root). Available on layer creation, set and replace.",
+    "pixelLayers": "x, y, w, h (display size), rotation clockwise degrees, flipX, flipY, blend",
+    "blend": [
+      "Normal",
+      "Darken",
+      "Multiply",
+      "Color Burn",
+      "Linear Burn",
+      "Lighten",
+      "Screen",
+      "Color Dodge",
+      "Linear Dodge (Add)",
+      "Overlay",
+      "Soft Light",
+      "Hard Light",
+      "Vivid Light",
+      "Linear Light",
+      "Pin Light",
+      "Hard Mix",
+      "Difference",
+      "Exclusion",
+      "Subtract",
+      "Divide",
+      "Hue",
+      "Saturation",
+      "Color",
+      "Luminosity"
+    ],
+    "mask": "Object in layer source pixels, canvas pixels for new adjustments. kind ellipse or rect requires x,y,width,height; feather 0..1000. kind file needs path to white-reveal grayscale image, stretched to fit. kind subject uses Vision on a pixel layer or the visible composite for adjustments. Optional invert bool. kind clear removes mask.",
+    "effects": "Optional effects object replaces style on a pixel, text or shape layer. Use {} to clear. Keys stroke, shadow, overlay, innerShadow, outerGlow, innerGlow with color #RRGGBB and opacity 0..1. stroke has size and inside. Shadows have angle, distance, blur. Glows have size."
+  },
+  "ops": {
+    "place": "path to a raster or RAW file, plus pixel layer options",
+    "shape": "Rectangle, Ellipse or Line as kind. width, height, color; optional radius, smoothing, lineWidth.",
+    "text": "content required, font PostScript name, size, color #RRGGBB, align Left/Center/Right, tracking, leading, optional box width and height. 12 px padding.",
+    "group": "name required. Add children via parent.",
+    "set": "target exact unique name or UUID, plus layer options",
+    "replace": "target adjustment, kind (one of the adjustment ops below), new settings from defaults",
+    "move": "target and exactly one of above or below, referencing another sibling layer",
+    "select": "target sets active layer",
+    "remove": "target without dependents",
+    "crop": "x,y,width,height. Changes canvas, preserves layers. Negative origin extends canvas.",
+    "resize": "width,height. Resamples all layers and rasterizes live type and shapes.",
+    "stamp": "new 8-bit layer of current visible composite",
+    "heal": "new 8-bit composite with native content-aware fill. region {kind: ellipse or rect,x,y,width,height}, optional UInt32 seed",
+    "camera": "new 8-bit Camera Raw Filter composite with controls in camera section. Set deep:true to use the slower interpolated 16-bit SDR path. Use raw for sensor development.",
+    "autoLevels": "Creates a native Levels adjustment. mode Contrast, Color, or Color + neutral midtones.",
+    "turn": "Rotate canvas by a quarter turn. clockwise bool.",
+    "flip": "Mirror canvas. horizontal bool.",
+    "trim": "basedOn Transparent Pixels, Top Left Pixel Color or Bottom Right Pixel Color. Optional tolerance 0..255 and booleans left, right, top, bottom.",
+    "duplicate": "target or targets array. Optional name for selected copy.",
+    "wrap": "targets array to group. Optional name.",
+    "ungroup": "target group.",
+    "merge": "target for merge down or group merge, or targets for multiple layers. Optional name.",
+    "copyMask": "from and target layer references.",
+    "toggleMaskLink": "target masked layer.",
+    "brush": "points, color #RRGGBB, stroke parameters.",
+    "clone": "from [x,y], points; maintains source offset along stroke.",
+    "spot": "points, method Content-Aware, Create Texture or Proximity Match.",
+    "erase": "points, requires target.",
+    "blurBrush": "points, radius 0.1..250.",
+    "liquify": "At least two points, forward warp.",
+    "smudge": "At least two points. Picks up color at the first point.",
+    "gradientFill": "points [[x1,y1],[x2,y2]], color, endColor, shape Linear/Radial, strength.",
+    "distort": "corners [topLeft,topRight,bottomRight,bottomLeft], each [x,y]. For a replacement, target must be unmasked.",
+    "progressiveBlur": "start and end [x,y], from and to 0..250, radial and invert booleans.",
+    "vignette": "amount, midpoint, feather, highlights 0..100, roundness -100..100, color.",
+    "bloom": "amount 0..100, radius 1..150.",
+    "tonalContrast": "amount 0..100, radius 1..100, shadows/midtones/highlights -100..100.",
+    "lens": "distortion -100..100.",
+    "dither": "style e.g. Atkinson (Classic Mac), Floyd–Steinberg, Bayer 4 × 4, Halftone Dots, ASCII. pixelSize 1..32, levels 2..8, pixelShape Square/Dot, cellSize, textSize, angle, diffusion, density, contrast, characters, lightOnDark. colors Original, Black & White or Two Colors with dark and light hex.",
+    "scanlines": "lineSpacing 2..32, thickness, glow, dots, wobble, displace, smoothness, threshold, split, density, contrast, blackLevel, colors/dark/light as dither."
+  },
+  "adjustments": {
+    "exposure": "exposure -20..20 EV, offset -0.5..0.5, gamma 0.01..9.99",
+    "hsl": "hue -360..360, saturation and lightness -100..100, colorize bool",
+    "levels": "channel RGB/Red/Green/Blue, black, white, outputBlack, outputWhite 0..255, gamma 0.1..9.99",
+    "curves": "channel RGB/Red/Green/Blue, points [[0,0],[128,140],[255,255]], 2..32 pairs 0..255, strictly increasing x including both endpoints",
+    "balance": "shadowCyanRed, shadowMagentaGreen, shadowYellowBlue, midCyanRed, midMagentaGreen, midYellowBlue, highlightCyanRed, highlightMagentaGreen, highlightYellowBlue -100..100, preserveLuminosity bool",
+    "bw": "reds,yellows,greens,cyans,blues,magentas -200..300, tint bool, tintHue 0..360, tintSaturation 0..100",
+    "gradient": "shadows and highlights #RRGGBB",
+    "grain": "amount 0..100, size 0.5..20, roughness 0..100, UInt32 seed",
+    "blur": "radius 0.1..250",
+    "motion": "distance 1..2000, angle -90..90",
+    "noise": "amount 0.1..400, gaussian and mono bool, UInt32 seed",
+    "invert": "no extra parameters"
+  },
+  "camera": {
+    "mixer": "Optional object keyed by Reds, Oranges, Yellows, Greens, Aquas, Blues, Purples, Magentas, each containing hue, saturation and/or luminance -100..100.",
+    "grading": "Optional shadows, midtones, highlights, global objects, each with hue 0..360, saturation 0..100, luminance -100..100. Optional blending 0..100 and balance -100..100 next to them.",
+    "-5..5": [
+      "exposure"
+    ],
+    "-100..100": [
+      "temperature",
+      "tint",
+      "contrast",
+      "highlights",
+      "shadows",
+      "whites",
+      "blacks",
+      "vibrance",
+      "saturation",
+      "texture",
+      "clarity",
+      "dehaze",
+      "vignette",
+      "glowRange",
+      "glowSpread",
+      "glowWarmth"
+    ],
+    "0..100": [
+      "glow",
+      "vignetteMidpoint",
+      "vignetteFeather",
+      "grain",
+      "sharpenRadius",
+      "sharpenMasking",
+      "denoise",
+      "colorDenoise"
+    ],
+    "0..150": [
+      "sharpen"
+    ],
+    "autoBalance": "bool instead of manual temperature and tint",
+    "geometry": "vertical, horizontal, aspect, scale, offsetX, offsetY -100..100; rotate -45..45; projection Perspective or Rectilinear; guides up to 4 [x1,y1,x2,y2] normalized from LOWER LEFT.",
+    "curve": "shadows, darks, lights, highlights, refineSaturation -100..100. shadowSplit, darkSplit, lightSplit. rgb, red, green, blue use normalized [[0,0],[0.5,0.55],[1,1]].",
+    "optics": "enableLensProfile, removeChromaticAberration bool; profileDistortion, profileVignetting, distortion, purpleAmount, purpleHueLow, purpleHueHigh, greenAmount, greenHueLow, greenHueHigh, vignetteAmount, vignetteMidpoint",
+    "calibration": "process Version 1 through Version 6; shadowTint, redHue, redSaturation, greenHue, greenSaturation, blueHue, blueSaturation -100..100.",
+    "pointColors": "Up to eight objects. hue in degrees, saturation and luminance 0..1, hueShift, saturationShift, luminanceShift -100..100, hueRange 5..180, saturationRange and luminanceRange 0.05..1.",
+    "extra": "glowStyle Diffusion/Bloom/Halation, vignetteStyle Highlight Priority/Color Priority/Paint Overlay, vignetteRoundness, vignetteHighlights, grainSize, grainRoughness, sharpenDetail, noiseLuminanceDetail, noiseLuminanceContrast, noiseColorDetail, noiseColorSmoothness."
+  },
+  "example": {
+    "input": "photo.jpg",
+    "before": true,
+    "steps": [
+      {
+        "op": "camera",
+        "highlights": -22,
+        "shadows": 12,
+        "vibrance": 7
+      },
+      {
+        "op": "curves",
+        "name": "Tone",
+        "points": [
+          [
+            0,
+            3
+          ],
+          [
+            70,
+            66
+          ],
+          [
+            175,
+            183
+          ],
+          [
+            255,
+            251
+          ]
+        ],
+        "opacity": 0.6
+      }
+    ],
+    "exports": [
+      "comp",
+      "jpg"
+    ]
+  },
+  "stroke": "Use points [[x,y],...] in document pixels, diameter 2..2000, strength 0.01..1 and hardness 0..1. Paint, warp and new raster filters create 8-bit composites unless target specifies an untransformed full-canvas 8-bit pixel layer. To stack many strokes use stamp then target the stamp. Erase needs a target.",
+  "selections": {
+    "all": "On mask use kind, invert bool. combine replace (default), union, intersect or subtract for existing masks with matching dimensions. Request masks to verify output.",
+    "polygon": "points [[x,y],...] and feather. Also allowed on heal.region.",
+    "person": "Vision person segmentation. Optional feather, refine.",
+    "face": "Vision face box ellipse. index -1 all or zero-based left to right. Optional expected count guard. faceChecks records detected counts. Optional feather, refine.",
+    "skin": "Facial skin estimate using face landmarks and cheek chroma. Same arguments as face. Check fine details and color casts.",
+    "sky": "Daytime candidate from top-connected blue/neutral colors. horizon 0.01..1, tolerance 1..150, feather, refine. Check foliage, clouds and reflective surfaces.",
+    "wand": "at [x,y], tolerance integer 0..255, contiguous bool, feather.",
+    "object": "at [x,y], feather. Vision foreground instance.",
+    "subject": "Optional advanced:true with refine 0..40, contrast 0..100, shift -10..10.",
+    "colorRange": "include and optional exclude arrays of [r,g,b] 0..255, fuzziness integer 0..200, feather."
+  }
+}

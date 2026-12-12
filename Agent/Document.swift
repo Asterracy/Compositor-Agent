@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import Foundation
 
 func surface(_ width: Int, _ height: Int) throws {
@@ -47,9 +48,17 @@ final class DocumentJob {
                 if settings.supportsHighlightRecovery { settings.highlightRecovery = try raw.take("highlightRecovery",settings.highlightRecovery) }
                 try raw.finish()
             }
-            if let size = RawImporter.pixelSize(url) { try surface(size.width,size.height) }
+            // Some valid DNGs have no ImageIO thumbnail or image properties.
+            // Ask the same decoder that will develop the source for its native grid.
+            var dimensions = RawImporter.pixelSize(url)
+            if (dimensions == nil || (limit != nil && url.pathExtension.lowercased() == "dng")),
+               let native = CIRAWFilter(imageURL: url)?.nativeSize,
+               let w = Int(exactly: native.width), let h = Int(exactly: native.height), w > 0, h > 0 {
+                dimensions = (w, h)
+            }
+            if let size = dimensions { try surface(size.width,size.height) }
             if let limit {
-                guard let size = RawImporter.pixelSize(url) else { throw Problem("Cannot read RAW dimensions") }
+                guard let size = dimensions else { throw Problem("Cannot read RAW dimensions") }
                 let draft = try RawImporter.develop(url,settings:settings,limit:CGFloat(limit))
                 let tall = draft.height > draft.width
                 let major = max(size.width,size.height), minor = min(size.width,size.height)

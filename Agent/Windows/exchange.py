@@ -25,7 +25,8 @@ def exchange(cli, output, source=None):
             dict(op="shape", name="Paper", color="#000000"),
             dict(op="invert", name="反相", mask=dict(kind="rect", x=0, y=0, width=32, height=48))
         ])
-    process = subprocess.run([sys.executable, "-I", cli, "run", "-", output],
+    command = [sys.executable, "-I", cli] if cli.suffix == ".py" else [cli]
+    process = subprocess.run([*command, "run", "-", output],
                              input=json.dumps(recipe), capture_output=True, encoding="utf-8", timeout=90)
     assert process.returncode == 0, (process.stdout, process.stderr)
     report = json.loads(process.stdout)

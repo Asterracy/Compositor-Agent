@@ -1,0 +1,10 @@
+{
+  "input": "photo.jpg",
+  "before": true,
+  "steps": [
+    {"op":"exposure","name":"Light","exposure":0.35,
+     "mask":{"kind":"ellipse","x":12,"y":8,"width":64,"height":48,"feather":6}}
+  ],
+  "masks": ["Light"],
+  "exports": ["png", "comp"]
+}

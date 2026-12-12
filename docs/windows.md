@@ -2,9 +2,9 @@
 
 The engine is a native C++20 executable for Windows x64. The shared Python CLI owns paths, staging, batch jobs, variants, reports and replay. The optional MCP server calls that same CLI. No editor process, desktop session, GPU, external service or API key is needed. The Qt offscreen plugin provides image and font services. The macOS Swift build remains separate.
 
-## Use the tested package
+## Run the Windows CLI
 
-Download the **compositor-windows-x64** artifact from a successful branch or manual **Windows headless** workflow. Unzip the artifact, then expand `Compositor-Agent-x64.zip` into a fresh folder and keep `Sources.zip` for license compliance. CI artifacts expire after seven days. There is no release installer. Install 64-bit Python 3.12 first. Run these commands from the extracted runtime directory in PowerShell 7.
+Start with the [standalone beta and per-user installer](installation.md). The shared CLI is also shipped as source. The following examples use Python 3.12 inside the extracted developer package. For the portable beta replace `python .\cli.py` with `.\compositor.exe`. CI artifacts are temporary. Use the GitHub prerelease for long-term downloads.
 
 ```powershell
 python .\cli.py doctor
@@ -49,7 +49,7 @@ python Agent/test.py "$stage/cli.py"
 python Agent/test_mcp.py "$stage/server.py"
 ```
 
-For iterative use, `cmake --install build/native --config Release --prefix bin` stages a local build. Run `python Agent/cli.py doctor` or `python Agent/test_raw.py path/to/your.NEF`. To generate a camera-free fixture run `python Agent/Windows/fixture.py build/ramp.dng`. The fixture writer refuses existing targets. Packaging produces sorted, fixed-time ZIP entries, prints sizes and hashes, includes app-local MSVC libraries, Qt DLLs and plugins, license texts, Qt component notices and source archives. Compiler, SDK and runner updates can change binary hashes. See Agent/Windows/NOTICES.md.
+The intermediate developer ZIP needs Python. For iterative use, `cmake --install build/native --config Release --prefix bin` stages a local build. Run `python Agent/cli.py doctor` or `python Agent/test_raw.py path/to/your.NEF`. To generate a camera-free fixture run `python Agent/Windows/fixture.py build/ramp.dng`. The fixture writer refuses existing targets. Packaging produces sorted, fixed-time ZIP entries, prints sizes and hashes, includes app-local MSVC libraries, Qt DLLs and plugins, license texts, Qt component notices and source archives. Compiler, SDK and runner updates can change binary hashes. See Agent/Windows/NOTICES.md.
 
 For Linux x64 CPU comparisons use GCC 14, Ninja, CMake, Python 3.12 and aqtinstall 3.3.0. The test SDK stays in the build directory.
 
@@ -100,11 +100,11 @@ LibRaw 0.22.2 uses camera WB, fixed brightness, sRGB primaries, linear exposure 
 
 For a CFA source at least twice the requested long edge, proxy requests LibRaw half_size before unpack, verifies the oriented decoded dimensions and reduces further as needed. The sensor buffer can still be full size. Non-CFA and smaller sources use full development. Unsupported coordinate mappings fail. The report adds proxy.decode, proxy.decoded, rawDecodeMs and peakWorkingSetBytes. Peak memory covers the engine process, including output work. Proxy accepts a fixed grid of 256–4096 px, scales supported strokes and masks, and skips final exports, source dumps and regions. The saved recipe keeps original coordinates and export options. Use preview for layout changes and run for original-resolution replay.
 
-Embedded profiles recognized by Qt are converted to sRGB. Untagged images are treated as sRGB. The raster stack is premultiplied RGBA8. Integer deep layers retain 16-bit data. Deep composites pass through half precision and 8-bit edits retain only their original precision. No end-to-end HDR or color matching with Apple RAW is claimed. Exact opaque PNG identity is required. JPEG flat-field tests allow one code value for quantization. Linear EXR uses an absolute 0.001 tolerance for HALF conversion. Real-camera NEF and Mac-to-Windows project comparisons need separate evidence.
+Embedded profiles recognized by Qt are converted to sRGB. Untagged images are treated as sRGB. The raster stack is premultiplied RGBA8. Integer deep layers retain 16-bit data. Deep composites pass through half precision and 8-bit edits retain only their original precision. No end-to-end HDR or color matching with Apple RAW is claimed. Exact opaque PNG identity is required. JPEG flat-field tests allow one code value for quantization. Linear EXR uses an absolute 0.001 tolerance for HALF conversion. One v14 exchange fixture is tested across both platforms. Camera-specific NEF behavior needs separate evidence.
 
 ## Verification notes
 
-The branch workflow builds an x64 Release console program, expands the runtime ZIP outside the build tree, and runs the native and shared tests there. The real MCP client discovers three tools over stdio, requests the schema, renders an image, reads a saved project and checks workspace refusal. PRs run these Windows checks with read-only permissions. On branch pushes and manual runs, the workflow also transfers a synthetic v14 project from Windows to the original Swift renderer and back to a clean Windows runner. Each leg checks layer IDs, the active adjustment, a Unicode layer name, 50% mask coverage and all 3,072 decoded RGBA pixels. The temporary project artifacts contain only manifest and image data.
+The branch workflow builds an x64 Release console program, expands the runtime ZIP outside the build tree, and runs the native and shared tests there. The real MCP client discovers three tools over stdio, requests the schema, renders an image, reads a saved project and checks workspace refusal. PRs and main pushes build and exercise both packages with read-only permissions. Two clean runners open the opposite platform’s v14 fixture and compare the resulting document. Each leg checks layer IDs, the active adjustment, a Unicode layer name, 50% mask coverage and all 3,072 decoded RGBA pixels. The temporary project artifacts contain only manifest and image data.
 
 All image inputs in CI are generated. The synthetic DNG is an uncompressed 1024 × 768 Bayer ramp, with a second orientation for replay. Tests require a 384 × 512 intermediate after a quarter turn, a 192 × 256 draft, and original 768 × 1024 replay at 16 bits. They also check the full-decode fallback for an 800 px request. A painted stamp must line up at both scales. Use a named stamp for direct RAW retouching, since full replay restores the 16-bit base. A separate one-row test round-trips the integer samples 123, 124, 58000 and 45678 through PNG16 and v14 to uncompressed TIFF16. Blend tests check serialization of all 24 names, not visual parity for every mode.
 

@@ -67,7 +67,8 @@ def package(output):
         licenses.mkdir()
         reference = root / "reference"
         shutil.copytree(reference / "dependencies/packaging/notices/Qt", licenses / "Qt")
-        shutil.copytree(root / "qt/sbom", licenses / "Qt-SBOM")
+        # The SDK-wide SBOM contains vendor build paths and unrelated modules.
+        # Keep per-component attribution and the full applicable license texts.
         (licenses / "Qt-components.txt").write_text("\n".join(qt_notices()), encoding="utf-8")
         for item in ("LICENSE", "src/retouch/LICENSE", "src/editing_transform/LICENSE", "src/graphics/upstream/LICENSE"):
             shutil.copyfile(reference / item, licenses / ("CompositorWindows-" + item.replace("/", "-")))
@@ -77,12 +78,18 @@ def package(output):
         shutil.copy(root / "json/LICENSE.MIT", licenses / "json-MIT.txt")
         for path in (here / "NOTICES.md", root.parent / "LICENSE", root.parent / "docs/windows.md"):
             shutil.copy(path, stage)
+        # Exclude upstream test keys, test photos and unrelated desktop demos.
+        scope = {
+            "reference": ["LICENSE", "src", "scripts/libraw", "dependencies/packaging/notices", "dependencies.lock.json"],
+            "json": ["single_include", "LICENSE.MIT", "LICENSES"],
+            "qtbase-src": [".", ":(exclude)tests", ":(exclude)examples", ":(exclude).github"],
+            "qtimageformats-src": [".", ":(exclude)tests"],
+        }
         for name, (_, sha) in {**sources, **qt_sources}.items():
             subprocess.run(["git", "-C", root / name, "archive", "--format=tar",
-                            "--output", source / (name + ".tar"), sha], check=True)
+                            "--output", source / (name + ".tar"), sha, "--", *scope.get(name, ["."])], check=True)
         subprocess.run(["git", "-C", root.parent, "archive", "--format=tar",
-                        "--output", source / "agent.tar", "HEAD", "Agent", "Compositor/Rendering", "LICENSE",
-                        "docs/windows.md"], check=True)
+                        "--output", source / "agent.tar", "HEAD"], check=True)
         print("Installed bytes", sum(p.stat().st_size for p in stage.rglob("*") if p.is_file()))
         archive(stage, output / "Compositor-Agent-x64.zip")
         archive(source, output / "Sources.zip")

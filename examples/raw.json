@@ -1,0 +1,7 @@
+{
+  "input": "photo.dng",
+  "preview": 1200,
+  "raw": {"exposure": 0.15},
+  "steps": [{"op":"camera","highlights":-19,"shadows":8,"vibrance":5}],
+  "exports": ["jpg", "png16"]
+}

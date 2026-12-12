@@ -1,0 +1,9 @@
+{
+  "canvas": {"width": 640, "height": 400},
+  "steps": [
+    {"op": "shape", "name": "Paper", "color": "#273B57"},
+    {"op": "shape", "name": "Sun", "kind": "Ellipse", "width": 180, "height": 180, "x": 230, "y": 110, "color": "#E8B35B"},
+    {"op": "camera", "exposure": 0.35, "vibrance": 8}
+  ],
+  "exports": ["png", "jpg", "comp"]
+}
