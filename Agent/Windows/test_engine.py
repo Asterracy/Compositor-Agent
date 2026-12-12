@@ -218,4 +218,6 @@ class Native(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    import faulthandler
+    faulthandler.dump_traceback_later(150, exit=True)
     unittest.main(verbosity=2)

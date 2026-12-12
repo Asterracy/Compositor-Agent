@@ -22,4 +22,4 @@ async def test():
                 assert out.isError
                 print("MCP stdio OK: discovery, reference, save, image, inspect, path refusal")
 
-asyncio.run(test())
+asyncio.run(asyncio.wait_for(test(), timeout=120))

@@ -3,8 +3,10 @@
 #include <QImageReader>
 #include <iostream>
 #ifdef _WIN32
-#include <psapi.h>
+// clang-format off
 #include <windows.h>
+#include <psapi.h>
+// clang-format on
 #else
 #include <sys/resource.h>
 #endif

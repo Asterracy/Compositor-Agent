@@ -31,16 +31,16 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install --require-hashes --only-binary=:all: -r Agent/Windows/test-requirements.txt
-          python Agent/Windows/test_engine.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
+          python -u Agent/Windows/test_engine.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
       - name: Shared recipe suite
         shell: pwsh
         run: |
-          python Agent/test.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
+          python -u Agent/test.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
       - name: MCP stdio
         shell: pwsh
         timeout-minutes: 4
         run: |
-          python Agent/test_mcp.py "$env:RUNNER_TEMP/Compositor Agent/server.py"
+          python -u Agent/test_mcp.py "$env:RUNNER_TEMP/Compositor Agent/server.py"
       - name: Keep tested package and corresponding sources
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
