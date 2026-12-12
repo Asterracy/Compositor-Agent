@@ -23,6 +23,14 @@ void Job::add(Layer l) {
 }
 void Job::options(Fields &f, Layer &l) {
     l.name = f.text("name", l.name);
+    check(!qs(l.name).trimmed().isEmpty(), "Empty layer name");
+    if (f.has("effects")) {
+        check(bool(l.raster), "Effects require pixels");
+        l.effects = styles(Fields(f.take("effects")), false);
+        if (l.effects.active())
+            warnings.push_back("Native style preview approximates effects. Shadow and glow sampling radii "
+                               "cap at 12 pixels.");
+    }
     l.opacity = f.num("opacity", l.opacity, 0, 1);
     l.visible = f.flag("visible", l.visible);
     if (f.has("parent")) {

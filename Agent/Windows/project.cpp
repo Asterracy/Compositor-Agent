@@ -111,6 +111,12 @@ void Job::loadProject(QString path, bool metadata) {
         auto it = find(blendNames.begin(), blendNames.end(), blend);
         check(it != blendNames.end(), "Unknown blend");
         l.blend = Blend(it - blendNames.begin());
+        if (f.has("effects")) {
+            check(f.has("imageFile"), "Effects require pixels");
+            l.effects = styles(Fields(f.take("effects")), true);
+            if (l.effects.active())
+                warnings.push_back("Native layer effect sampling radii are limited.");
+        }
         if (f.has("adjustment"))
             l.adjustmentJson = fromV14(f.take("adjustment"));
         auto asset = [&](bool mask) {
@@ -193,6 +199,8 @@ void Job::saveProject(QString root) const {
             {"transform", geometry(l.transform)},
             {"opacity", l.opacity},
             {"blendMode", l.blend == Blend::LinearDodge ? "Linear Dodge (Add)" : blendNames[int(l.blend)]}};
+        if (l.effects.specified)
+            r["effects"] = styleRecord(l.effects);
         if (l.group)
             r["isGroup"] = true;
         if (!l.parentId.empty())

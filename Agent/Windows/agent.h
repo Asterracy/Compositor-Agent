@@ -114,6 +114,8 @@ string fromV14(J);
 string adjustment(string, Fields &);
 string autoLevels(Image, Fields &);
 J rgb(QColor);
+LayerEffects styles(Fields, bool);
+J styleRecord(const LayerEffects &);
 uint32_t seed(Fields &);
 filters::CameraRawSettings camera(Fields &, Image);
 struct Job {

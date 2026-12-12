@@ -102,6 +102,105 @@ class Native(unittest.TestCase):
         call("proxy", "-", self.root / "bad", recipe=dict(spec, steps=[dict(op="resize", width=4, height=4)]), fail=True)
         self.assertEqual(digest(source), before)
         print("LibRaw milliseconds (half/full)", proxy["rawDecodeMs"], full["rawDecodeMs"])
+        print("Engine peak working set bytes (proxy/replay)", proxy["peakWorkingSetBytes"], full["peakWorkingSetBytes"])
+
+    def test_raw_replay_mask_and_groups(self):
+        from fixture import dng
+        source = self.root / "色温.dng"
+        dng(source, orientation=1)
+        mask = dict(kind="rect", x=256, y=0, width=512, height=768)
+        spec = dict(input=str(source), raw=dict(temperature=5100, tint=10, noiseReduction=0.01),
+                    steps=[dict(op="exposure", name="test", exposure=-1, mask=mask)],
+                    exports=["png"], masks=["test"], preview=256)
+        draft = call("proxy", "-", self.output, recipe=spec)
+        self.assertTrue(draft["asShot"]["supportsWhiteBalance"])
+        full = call("run", self.output / "recipe.json", self.root / "replay")
+        for result, size in [(draft, 256), (full, 1024)]:
+            self.assertEqual(result["width"], size)
+            self.assertAlmostEqual(result["selections"][0]["coverage"], .5)
+            self.assertEqual(result["selections"][0]["width"], size)
+        for mode in ("proxy-batch", "proxy-variants"):
+            args = [mode, "-", self.root / mode]
+            template = spec.copy()
+            if mode == "proxy-batch":
+                template.pop("input")
+                args.extend([source, source])
+            else:
+                template["variants"] = dict(base=[], light=[dict(op="camera", exposure=.5)])
+            data = call(*args, recipe=template)
+            self.assertEqual(len(data["jobs"]), 2)
+            self.assertTrue((self.root / mode / "compare.png").is_file())
+            self.assertFalse((self.root / mode / "001/result.png").exists())
+
+    def test_filters_and_styles(self):
+        source = Image.new("RGB", (64, 48), (0, 0, 0))
+        source.paste((255, 0, 0), (0, 0, 16, 48))
+        source.save(self.source)
+        steps = [dict(op="clone", points=[[40, 24]], diameter=10, hardness=1),
+                 dict(op="distort", corners=[[0, 0], [64, 0], [62, 47], [0, 48]]),
+                 dict(op="smudge", points=[[14, 20], [19, 23]]),
+                 dict(op="liquify", points=[[14, 20], [19, 23]]),
+                 dict(op="progressiveBlur", start=[0, 0], end=[32, 24]),
+                 dict(op="lens", distortion=10), dict(op="tonalContrast"),
+                 dict(op="vignette"), dict(op="bloom"), dict(op="dither"),
+                 dict(op="scanlines", glow=12), dict(op="dither", style="ASCII")]
+        steps[0]["from"] = [8, 24]
+        call("run", "-", self.output, recipe=dict(self.spec, steps=steps, sources=["clone"], exports=["comp"]))
+        with Image.open(self.output / "source-0.png") as clone:
+            self.assertEqual(clone.getpixel((40, 24))[:3], (255, 0, 0))
+        overlay = dict(op="set", target="Base", effects=dict(overlay=dict(color="#00FF00")),
+                       mask=dict(kind="wand", at=[4, 10], tolerance=0))
+        out = self.root / "overlay"
+        r = call("run", "-", out, recipe=dict(input=str(self.source), steps=[overlay], masks=["Base"]))
+        self.assertEqual(r["selections"][0]["coverage"], .25)
+        self.assertEqual(call("inspect", out / "result.comp")["stats"]["meanRGB"], [0, 255, 0])
+
+    def test_formats(self):
+        import OpenEXR
+        spec = dict(self.spec, exports=["pdf", "exr", "tiff", "tiff16", "png16"])
+        call("run", "-", self.output, recipe=spec)
+        with OpenEXR.File(str(self.output / "result.exr")) as image:
+            rgba = image.channels()["RGBA"].pixels
+            self.assertEqual(rgba.shape, (48, 64, 4))
+            self.assertAlmostEqual(float(rgba[0, 0, 0]), ((68 / 255 + .055) / 1.055) ** 2.4, delta=.001)
+        with Image.open(self.output / "result-16.tiff") as out:
+            self.assertEqual(tuple(out.tag_v2[258]), (16, 16, 16, 16))
+        self.assertTrue((self.output / "result.pdf").read_bytes().startswith(b"%PDF-"))
+
+    def test_invalid_project_and_cleanup(self):
+        import runpy
+        functions = runpy.run_path(str(cli))
+        def interrupt(path):
+            (path / "partial").write_bytes(b"partial")
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            functions["publish"](self.output, interrupt)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(list(self.root.glob(".compositor-*")))
+        broken = self.root / "bad.png"
+        broken.write_bytes(b"not a PNG")
+        failure = call("batch", "-", self.output, self.source, broken, recipe={}, fail=True)
+        self.assertEqual(failure["job"], 1)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(list(self.root.glob(".compositor-*")))
+        call("run", "-", self.output, recipe=dict(input=str(self.source)))
+        project = self.output / "result.comp"
+        manifest = project / "manifest.json"
+        doc = json.loads(manifest.read_bytes())
+        doc["layers"][0]["imageFile"] = "../../bad.png"
+        manifest.write_text(json.dumps(doc), encoding="utf-8")
+        call("layers", project, fail=True)
+        call("inspect", project, fail=True)
+
+    def test_strict_input(self):
+        for invalid in [dict(op="clone", points=[[300, 20]]), dict(op="camera", autoBalance=True, tint=2),
+                        dict(op="set", target="Base", mask=dict(kind="face", expected=1)),
+                        dict(op="set", target="Base", mask=dict(kind="object", at=[5, 5]))]:
+            call("run", "-", self.output, recipe=dict(self.spec, steps=[invalid]), fail=True)
+        for extra in [dict(exports=["png", "png"]), dict(raw={}), dict(preview=4097),
+                      dict(steps=[dict(op="stamp")]*257), dict(canvas=dict(width=2, height=2))]:
+            call("run", "-", self.output, recipe=dict(self.spec, **extra), fail=True)
+        self.assertFalse(self.output.exists())
 
     def test_publish(self):
         recipe = self.root / "edit.json"

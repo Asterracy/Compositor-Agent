@@ -88,7 +88,8 @@ Image screenFilter(string op, Fields &f, Image src) {
                 total += a;
             sorted.emplace_back(total / (255 * bytes.size()), move(bytes));
         }
-        sort(sorted.begin(), sorted.end());
+        stable_sort(sorted.begin(), sorted.end(),
+                    [](const auto &a, const auto &b) { return a.first < b.first; });
         for (auto &[level, map] : sorted) {
             cover.push_back(level);
             glyphs.insert(glyphs.end(), map.begin(), map.end());

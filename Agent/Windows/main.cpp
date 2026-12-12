@@ -2,6 +2,12 @@
 #include <QGuiApplication>
 #include <QImageReader>
 #include <iostream>
+#ifdef _WIN32
+#include <psapi.h>
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
 namespace agent {
 J parse(const string &raw) {
     vector<set<string>> keys;
@@ -158,6 +164,17 @@ int main(int argc, char **argv) {
             check(data.size() <= 8 * 1024 * 1024, "Recipe exceeds 8 MiB");
         }
         auto result = execute(Fields(parse(data)), step);
+        if (result.contains("rawDecodeMs")) {
+#ifdef _WIN32
+            PROCESS_MEMORY_COUNTERS memory{};
+            if (GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof memory))
+                result["peakWorkingSetBytes"] = memory.PeakWorkingSetSize;
+#else
+            rusage memory{};
+            if (getrusage(RUSAGE_SELF, &memory) == 0)
+                result["peakWorkingSetBytes"] = memory.ru_maxrss * 1024LL;
+#endif
+        }
         cout << result.dump() << endl;
         return 0;
     } catch (const exception &e) {

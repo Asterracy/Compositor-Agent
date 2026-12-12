@@ -16,7 +16,7 @@ qt = ("https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_683
       "MSVC2022-Windows-Windows_11_23H2-X86_64.7z")
 digest = "41688269fac0565db956c66d9eecae777d16197e0c02cd81b88640c1f5d73d3f"
 
-def prepare():
+def checkout(sources):
     root.mkdir(exist_ok=True)
     for directory, (repo, sha) in sources.items():
         path = root / directory
@@ -30,6 +30,10 @@ def prepare():
         if (subprocess.check_output(git + ["rev-parse", "HEAD"]).decode().strip() != sha
                 or subprocess.check_output(git + ["status", "--porcelain"])):
             raise SystemExit(f"Expected clean {repo} at {sha} in {directory}")
+
+
+def prepare():
+    checkout(sources)
     if sys.platform == "win32":
         formats = qt.replace("qt.qt6.683.win64", "qt.qt6.683.addons.qtimageformats.win64").replace("qtbase-", "qtimageformats-")
         unpack("qtbase.7z", qt, digest)
