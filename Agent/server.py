@@ -27,8 +27,9 @@ def local(value: str) -> str:
     return str(resolved)
 
 def invoke(*args, recipe=None):
+    # Keep child processes off the MCP reader's pipe even for read-only commands.
     proc = subprocess.run([sys.executable,"-I",str(cli),*args],encoding="utf-8",capture_output=True,cwd=root,
-                          input=json.dumps(recipe,allow_nan=False) if recipe is not None else None)
+                          input=json.dumps(recipe,allow_nan=False) if recipe is not None else "")
     if proc.returncode:
         raise ValueError(proc.stdout[:1500])
     return json.loads(proc.stdout)
@@ -59,6 +60,8 @@ def edit_document(recipe: dict[str,Any], output: str, mode: Literal["preview","r
     for extra in recipe.get("variants",{}).values():
         resolve_steps(extra)
     dest = local(output)
+    if (root/output).is_symlink():
+        raise ValueError("Output must be a new directory")
     answer = invoke(mode,"-",dest,recipe=recipe)
     resources = [json.dumps(answer,ensure_ascii=False)]
     image = Path(dest)/("compare.png" if mode.endswith("variants") else "preview.png")

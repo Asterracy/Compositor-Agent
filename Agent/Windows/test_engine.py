@@ -155,6 +155,22 @@ class Native(unittest.TestCase):
         self.assertEqual(r["selections"][0]["coverage"], .25)
         self.assertEqual(call("inspect", out / "result.comp")["stats"]["meanRGB"], [0, 255, 0])
 
+    def test_sky_and_select(self):
+        scene = Image.new("RGB", (64, 48), "green")
+        scene.paste((80, 150, 240), (0, 0, 64, 12))
+        scene.paste((80, 150, 240), (0, 20, 64, 32))
+        scene.save(self.source)
+        spec = dict(self.spec, steps=[dict(op="invert", name="Sky", mask=dict(kind="sky")),
+                                      dict(op="select", target="Base")], masks=["Sky"])
+        result = call("run", "-", self.output, recipe=spec)
+        self.assertEqual(result["active"], result["layers"][0]["id"])
+        self.assertEqual(result["selections"][0]["coverage"], .25)
+        with Image.open(self.output / "result.png") as out:
+            self.assertEqual(out.getpixel((15, 21))[:3], (80, 150, 240))
+            self.assertEqual(out.getpixel((15, 1))[:3], (175, 105, 15))
+        Image.new("RGB", (64, 48), "green").save(self.source)
+        call("run", "-", self.root / "no-sky", recipe=spec, fail=True)
+
     def test_formats(self):
         import OpenEXR
         spec = dict(self.spec, exports=["pdf", "exr", "tiff", "tiff16", "png16"])

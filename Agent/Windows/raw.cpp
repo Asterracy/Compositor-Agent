@@ -145,6 +145,15 @@ void Job::scale(Fields &f) {
         if (op == "clone")
             point(row.at("from"));
     }
+    // Scale implicit brush and filter radii in the same grid as explicit radii.
+    if (!row.contains("radius")) {
+        if (op == "blurBrush")
+            row["radius"] = 5;
+        else if (op == "bloom")
+            row["radius"] = 24;
+        else if (op == "tonalContrast")
+            row["radius"] = 16;
+    }
     if (op == "blur" || op == "blurBrush")
         field(row, "radius", s, .1, 250);
     if (op == "bloom" || op == "tonalContrast")

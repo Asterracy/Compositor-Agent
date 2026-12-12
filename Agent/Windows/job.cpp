@@ -100,18 +100,6 @@ void Job::apply(Fields &f) {
     if (op == "crop" || op == "resize") {
         int w = f.dim("width"), h = f.dim("height");
         surface(w, h);
-        if (op == "move" || op == "duplicate" || op == "merge" || op == "wrap" || op == "ungroup" ||
-            op == "copyMask" || op == "toggleMaskLink")
-            return command(op, f);
-        if (op == "trim")
-            return trim(f);
-        if (op == "replace") {
-            auto &target = findLayer(f.text("target"));
-            check(!target.adjustmentJson.empty(), "replace requires an adjustment");
-            target.adjustmentJson = adjustment(f.text("kind"), f);
-            options(f, target);
-            return;
-        }
         if (op == "crop")
             d = editing::cropDocument(d, {f.num("x", 0), f.num("y", 0), double(w), double(h)});
         else {

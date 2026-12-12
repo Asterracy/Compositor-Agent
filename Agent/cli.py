@@ -76,7 +76,9 @@ def engine(spec, mode, directory=None):
     return answer
 
 def save(directory, name, obj):
-    (directory/name).write_text(json.dumps(obj,ensure_ascii=False,indent=2,allow_nan=False)+"\n",encoding="utf-8")
+    with (directory/name).open("x", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2, allow_nan=False)
+        f.write("\n")
 
 def render(spec, directory, mode="run"):
     request = dict(spec)
