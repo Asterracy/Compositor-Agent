@@ -1,0 +1,103 @@
+name: Publish verified beta
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful main push run of Portable release checks
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: compositor-beta-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Asterracy/Compositor-Agent' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: v2.0.0-beta.1
+    steps:
+      - name: Require a tested, tagged main commit
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" >run.json
+          jq -e --arg sha "$GITHUB_SHA" '.event=="push" and .head_branch=="main" and
+            .head_sha==$sha and .path==".github/workflows/windows.yml" and .conclusion=="success"' run.json
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" | jq -e '
+            (.jobs|length)==4 and all(.jobs[]; .conclusion=="success")'
+      - name: Collect only verified assets and check hashes
+        run: |
+          set -euo pipefail
+          mkdir assets
+          for platform in macos-arm64 windows-x64; do
+            gh run download "$RUN_ID" --name "$platform" --dir "$platform"
+            (cd "$platform" && sha256sum -c --strict SHA256SUMS)
+            cat "$platform/SHA256SUMS" >> sums
+          done
+          base="Compositor-Agent-${TAG#v}"
+          cp "macos-arm64/$base-macos-arm64.tar.gz" macos-arm64/install.sh assets/
+          cp "windows-x64/$base-windows-x64.zip" windows-x64/install.ps1 assets/
+          cp windows-x64/RELEASE_NOTES.md windows-x64/THIRD_PARTY_NOTICES.md assets/
+          for name in examples skill sources; do cp "windows-x64/$base-$name.zip" assets/; done
+          sort -k2 sums >assets/SHA256SUMS
+          test "$(wc -l <assets/SHA256SUMS)" -eq 9
+          (cd assets && sha256sum -c --strict SHA256SUMS)
+      - name: Publish a new prerelease from a draft
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --verify-tag --draft --prerelease --title "Compositor Agent $TAG" --notes-file assets/RELEASE_NOTES.md
+          gh release upload "$TAG" assets/*
+          gh release view "$TAG" --json assets,isDraft,isPrerelease | jq -e '.isDraft and .isPrerelease and (.assets|length)==10 and all(.assets[]; .state=="uploaded" and .size>0)'
+          gh release edit "$TAG" --draft=false --prerelease
+  download:
+    needs: publish
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Install from the public release and run the first edit
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/Asterracy/Compositor-Agent/releases/download/v2.0.0-beta.1
+          script=install.sh
+          if [[ "$RUNNER_OS" == Windows ]]; then script=install.ps1; fi
+          examples=Compositor-Agent-2.0.0-beta.1-examples.zip
+          for name in SHA256SUMS "$script" "$examples"; do
+            curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors -fsSL "$base/$name" -o "$name"
+          done
+          for name in "$script" "$examples"; do
+            test "$(awk -v f="$name" '$2==f {print $1}' SHA256SUMS)" = "$(openssl dgst -sha256 -r "$name" | cut -d' ' -f1)"
+          done
+          unzip -q "$examples"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            pwsh -NoProfile -File ./install.ps1 -Action Install
+            cli="$(cygpath -u "$LOCALAPPDATA")/Compositor-Agent/2.0.0-beta.1/compositor.exe"
+          else
+            bash install.sh install
+            cli="$HOME/.local/share/compositor-agent/2.0.0-beta.1/compositor"
+          fi
+          "$cli" capabilities
+          "$cli" run examples/first-edit.json first-edit
+          test -s first-edit/result.png && test -s first-edit/result.comp/manifest.json
+          "$cli" inspect first-edit/result.png | jq -e '.ok and .width==640 and .height==400'
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            pwsh -NoProfile -File ./install.ps1 -Action Uninstall
+          else
+            bash install.sh uninstall
+          fi
