@@ -35,9 +35,16 @@ def invoke(*args, recipe=None):
     return json.loads(proc.stdout)
 
 @mcp.tool()
-def recipe_reference() -> dict:
-    """Get Compositor operations, controls, ranges, mask conventions, formats and an example."""
-    return invoke("schema")
+def recipe_reference(section: str = "schema") -> dict:
+    """Use capabilities for platform limits, schema for all fields, or a section like camera or selections."""
+    if section == "capabilities":
+        return invoke("capabilities")
+    schema = invoke("schema")
+    if section == "schema":
+        return schema
+    if section not in schema:
+        raise ValueError("Unknown schema section")
+    return {section: schema[section]}
 
 @mcp.tool()
 def inspect_document(path: str, layers_only: bool=False) -> dict:

@@ -1,0 +1,9 @@
+{
+  "input":"photo.jpg",
+  "variants":{
+    "original":[],
+    "lift":[{"op":"camera","shadows":18,"highlights":-16}],
+    "mono":[{"op":"bw"}]
+  },
+  "exports":[]
+}

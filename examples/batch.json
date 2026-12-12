@@ -1,0 +1,5 @@
+{
+  "steps": [{"op":"camera","exposure":0.2,"highlights":-18,"shadows":10,"vibrance":6}],
+  "quality": 0.94,
+  "exports": ["jpg"]
+}

@@ -14,6 +14,8 @@ async def test():
                 await client.initialize()
                 assert len((await client.list_tools()).tools)==3
                 assert not (await client.call_tool("recipe_reference",{})).isError
+                caps = await client.call_tool("recipe_reference",{"section":"capabilities"})
+                assert not caps.isError and "projectFormat" in caps.content[0].text
                 recipe={"canvas":{"width":48,"height":48},"steps":[{"op":"shape","color":"#123456"}]}
                 out=await client.call_tool("edit_document",{"mode":"run","recipe":recipe,"output":"test"})
                 assert not out.isError and out.content[1].type=="image",out

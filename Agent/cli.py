@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Local CLI for the native Compositor renderer. No network or background process."""
 import ctypes
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,10 +10,15 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)
+ROOT = Path(sys.executable if FROZEN else __file__).resolve().parent
+VERSION = (ROOT / "VERSION").read_text(encoding="ascii").strip()
 BINARY = "engine.exe" if os.name == "nt" else "engine"
-ENGINE = ROOT / BINARY if (ROOT / BINARY).is_file() else ROOT.parent / "bin" / BINARY
-HELP = """compositor-agent 2.0 | Compositor 1.5.3 | native
+ENGINE = ROOT / BINARY if FROZEN or (ROOT / BINARY).is_file() else ROOT.parent / "bin" / BINARY
+HELP = f"""compositor-agent {VERSION} | Compositor 1.5.3 | native
+  version                        release and protocol versions
+  capabilities                   platform support and limits
+  verify                         compare portable files to their inventory
   schema                         JSON recipe reference
   layers PROJECT.comp            read manifest without decoding pixels
   inspect INPUT                  dimensions, layer IDs, sampled histogram
@@ -28,6 +34,56 @@ HELP = """compositor-agent 2.0 | Compositor 1.5.3 | native
 Use - for a UTF-8 JSON recipe on stdin. Paths inside a file resolve against
 its directory. All writes go to a new directory. Steps use zero-based indexes.
 """
+
+def capabilities():
+    mac = sys.platform == "darwin"
+    schema = json.loads((ROOT/"schema.json").read_text(encoding="utf-8"))
+    return {
+        "ok": True, "version": VERSION, "agentVersion": "2.0", "recipeVersion": schema["version"],
+        "platform": sys.platform, "engineAvailable": ENGINE.is_file(), "projectFormat": 14,
+        "commands": [line.split()[0] for line in HELP.splitlines() if line.startswith("  ")],
+        "operations": list(schema["ops"]), "adjustments": list(schema["adjustments"]),
+        "exports": ["comp","png","jpg","png16","tiff","tiff16","pdf","exr"],
+        "masks": ["ellipse","rect","polygon","file","clear","colorRange","wand","sky"] +
+                 (["person","face","skin","object","subject"] if mac else []),
+        "limits": {"steps":256, "regions":32, "masks":32, "sources":32, "preview":[1,4096],
+                   "proxy":[256,4096]},
+        "raw": {"decoder":"Apple Core Image" if mac else "LibRaw",
+                "temperature":[1000,50000] if mac else [2000,12000],
+                "tint":[-200,200] if mac else [-150,150], "boost":mac, "check":"inspect.asShot"},
+        "differences": (["Vision depends on OS and image content", "RAW support varies by camera"] if mac else
+                        ["No Vision, face checks or selection refine", "SDR only, EXR export only",
+                         "PSD/PSB merged 8-bit RGB only", "No B&W tint or preserveLuminosity:false",
+                         "No shape smoothing, custom leading or inside stroke", "Sky is approximate"]),
+        "guide":"Use validate for option combinations and doctor for a real render."
+    }
+
+def verify():
+    manifest = json.loads((ROOT/"inventory.json").read_text(encoding="utf-8"))
+    if manifest["version"] != VERSION:
+        raise ValueError("Wrong inventory version")
+    expected = manifest["files"]
+    seen = set()
+    for file in ROOT.rglob("*"):
+        name = file.relative_to(ROOT).as_posix()
+        if getattr(file, "is_junction", lambda: False)():
+            raise ValueError("Unexpected junction")
+        if file.is_symlink():
+            value = "link:" + os.readlink(file)
+        elif file.is_dir():
+            value = "directory"
+        elif name == "inventory.json":
+            continue
+        elif file.is_file():
+            value = hashlib.sha256(file.read_bytes()).hexdigest()
+        else:
+            raise ValueError("Invalid package member")
+        if expected.get(name) != value:
+            raise ValueError("Extra or changed package member: " + name)
+        seen.add(name)
+    if seen != set(expected):
+        raise ValueError("Incomplete installation")
+    return {"ok": True, "version": VERSION, "verifiedEntries": len(seen)}
 
 def unique(items):
     result = {}
@@ -75,6 +131,7 @@ def engine(spec, mode, directory=None):
         raise ValueError(f"Native engine exited {proc.returncode}. {proc.stderr[-500:]}")
     if proc.returncode or not answer.get("ok"):
         raise EngineError(answer)
+    answer["version"] = VERSION
     return answer
 
 def save(directory, name, obj):
@@ -149,6 +206,12 @@ def main(args):
     if not args or args[0] in ("-h","--help","help"):
         print(HELP)
         return
+    if args in (["version"], ["--version"]):
+        return {"ok":True, "version":VERSION, "agentVersion":"2.0", "recipeVersion":2}
+    if args == ["capabilities"]:
+        return capabilities()
+    if args == ["verify"]:
+        return verify()
     draft_group = args[0] in ("proxy-batch","proxy-variants")
     cmd = args[0].removeprefix("proxy-") if draft_group else args[0]
     if cmd == "schema" and len(args)==1:
@@ -158,7 +221,7 @@ def main(args):
         result = engine(spec,"inspect")
         if result["stats"]["meanRGB"][0] <= 136:
             raise ValueError("Camera Raw self-test failed")
-        return {"ok":True,"agentVersion":result["agentVersion"],"engine":result["engine"],"projectFormat":result["projectFormat"],"cameraRaw":True}
+        return {"ok":True,"version":VERSION,"agentVersion":result["agentVersion"],"engine":result["engine"],"projectFormat":result["projectFormat"],"cameraRaw":True}
     if cmd == "layers" and len(args)==2:
         local = path(args[1],Path.cwd())
         if not local.lower().endswith(".comp"):
@@ -222,7 +285,7 @@ def main(args):
                     engine(sheet,"run",Path(tmp))
                     (Path(tmp)/"preview.png").rename(directory/"compare.png")
             save(directory,"index.json",summary)
-            return {"ok":True,"jobs":summary}
+            return {"ok":True,"version":VERSION,"jobs":summary}
         return publish(args[2],group)
     prepare(spec,base)
     if cmd=="validate":
@@ -230,12 +293,17 @@ def main(args):
     return publish(args[2],lambda directory:render(spec,directory,cmd))
 
 if __name__=="__main__":
-    sys.stdin.reconfigure(encoding="utf-8")
+    if sys.stdin is not None:
+        sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         data = main(sys.argv[1:])
         if data is not None:
             print(json.dumps(data,ensure_ascii=False,allow_nan=False))
     except Exception as e:
-        print(json.dumps(e.detail if isinstance(e,EngineError) else {"ok":False,"error":str(e)},ensure_ascii=False))
+        failure = e.detail if isinstance(e,EngineError) else {"ok":False,"error":str(e)}
+        failure.setdefault("version", VERSION)
+        failure.setdefault("code", "engine_error" if isinstance(e, EngineError) else
+                           "io_error" if isinstance(e, OSError) else "invalid_request")
+        print(json.dumps(failure,ensure_ascii=True))
         sys.exit(1)
