@@ -82,7 +82,7 @@ def zip_tree(directory, dest, prefix=""):
 
 
 def assemble():
-    out.mkdir(exist_ok=False)
+    out.mkdir(parents=True, exist_ok=False)
     args = [sys.executable, "-m", "PyInstaller", "--onedir", "--noupx", "--name", "compositor",
             "--distpath", build / "portable", "--workpath", build / "freeze-work",
             "--specpath", build / "freeze-work"]
