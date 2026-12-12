@@ -109,6 +109,7 @@ def smoke(cli, tmp):
         print("Synthetic DNG",mode,size,round(time.monotonic()-start,3),"seconds",flush=True)
         if mode=="proxy":
             assert max(size)==512 and not (target/"result.jpg").exists()
+            assert report["proxy"]["original"] == [2048, 1536], report["proxy"]
         else:
             assert size==(2048,1536) and (target/"result.jpg").is_file()
     assert hashlib.sha256(raw.read_bytes()).digest()==original

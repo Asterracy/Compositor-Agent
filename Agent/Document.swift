@@ -51,7 +51,8 @@ final class DocumentJob {
             // Some valid DNGs have no ImageIO thumbnail or image properties.
             // Ask the same decoder that will develop the source for its native grid.
             var dimensions = RawImporter.pixelSize(url)
-            if dimensions == nil, let native = CIRAWFilter(imageURL: url)?.nativeSize,
+            if (dimensions == nil || (limit != nil && url.pathExtension.lowercased() == "dng")),
+               let native = CIRAWFilter(imageURL: url)?.nativeSize,
                let w = Int(exactly: native.width), let h = Int(exactly: native.height), w > 0, h > 0 {
                 dimensions = (w, h)
             }
