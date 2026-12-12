@@ -13,13 +13,13 @@ from mcp.server.fastmcp import FastMCP, Image
 if len(sys.argv) != 2:
     raise SystemExit("Usage: uv run --script server.py WORKSPACE")
 root = Path(sys.argv[1]).resolve(strict=True)
-if not root.is_dir() or root in {Path("/"),Path.home()}:
+if not root.is_dir() or root == root.parent or root == Path.home():
     raise SystemExit("Choose a dedicated project directory")
 cli = Path(__file__).resolve().with_name("cli.py")
 mcp = FastMCP("Compositor Agent")
 
 def local(value: str) -> str:
-    if not isinstance(value,str) or not value or Path(value).is_absolute() or ".." in Path(value).parts:
+    if not isinstance(value,str) or not value or Path(value).anchor or (sys.platform == "win32" and ":" in value) or ".." in Path(value).parts:
         raise ValueError("Use a relative path within the project")
     resolved = (root/value).resolve()
     if not resolved.is_relative_to(root):
@@ -27,7 +27,7 @@ def local(value: str) -> str:
     return str(resolved)
 
 def invoke(*args, recipe=None):
-    proc = subprocess.run([str(cli),*args],text=True,capture_output=True,cwd=root,
+    proc = subprocess.run([sys.executable,"-I",str(cli),*args],encoding="utf-8",capture_output=True,cwd=root,
                           input=json.dumps(recipe,allow_nan=False) if recipe is not None else None)
     if proc.returncode:
         raise ValueError(proc.stdout[:1500])
