@@ -53,10 +53,14 @@ def edit_document(recipe: dict[str,Any], output: str, mode: Literal["preview","r
         if not isinstance(steps,list):
             raise ValueError("Steps must be an array")
         for step in steps:
+            if not isinstance(step, dict):
+                raise ValueError("Expected step objects")
             for entry in (step,step.get("mask")):
                 if isinstance(entry,dict) and "path" in entry:
                     entry["path"] = local(entry["path"])
     resolve_steps(recipe.get("steps",[]))
+    if not isinstance(recipe.get("variants", {}), dict):
+        raise ValueError("Expected a variant object")
     for extra in recipe.get("variants",{}).values():
         resolve_steps(extra)
     dest = local(output)

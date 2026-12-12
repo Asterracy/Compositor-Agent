@@ -43,6 +43,21 @@ string fromV14(J a) {
     check(any_of(kinds.begin(), kinds.end(), [&](auto &p) { return p.second == kind; }),
           "Unsupported adjustment " + kind);
     check(!a.contains("filterSettings") && !a.contains("filterLayerSettings"), "Expected v14 adjustment");
+    static const set<string> supported = {"kind",
+                                          "hue",
+                                          "saturation",
+                                          "lightness",
+                                          "colorize",
+                                          "levels",
+                                          "curves",
+                                          "exposureSettings",
+                                          "gradientMapSettings",
+                                          "grainSettings",
+                                          "blackWhiteSettings",
+                                          "colorBalanceSettings",
+                                          "hsvSettings"};
+    for (auto &[key, value] : a.items())
+        check(supported.contains(key) || filterKeys.contains(key), "Unsupported adjustment field: " + key);
     J filter = filterDefaults();
     for (auto [key, field] : filterKeys)
         if (a.contains(key)) {

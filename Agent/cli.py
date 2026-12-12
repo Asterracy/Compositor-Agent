@@ -52,6 +52,8 @@ def prepare(spec, base):
         spec["input"] = path(spec["input"],base)
     if not isinstance(spec.get("steps", []), list):
         raise ValueError("Expected an array of steps")
+    if len(spec.get("steps", [])) > 256:
+        raise ValueError("Expected at most 256 steps")
     for i, s in enumerate(spec.get("steps", [])):
         if not isinstance(s, dict):
             raise ValueError("Expected an object at step " + str(i))
@@ -92,11 +94,20 @@ def render(spec, directory, mode="run"):
         request["exports"] = []
     if mode=="proxy":
         request["_proxy"] = request.get("preview",1200)
-        request.pop("regions",None)
-        request.pop("sources",None)
+        for field in ("regions", "sources"):
+            values = request.pop(field, [])
+            if not isinstance(values, list) or len(values) > 32:
+                raise ValueError(f"Expected at most 32 {field}")
+            if field == "sources" and not all(isinstance(x, str) and x for x in values):
+                raise ValueError("Invalid source reference")
+            if field == "regions" and not all(isinstance(r, list) and len(r) == 4
+                    and all(type(n) is int and 0 <= n <= 30000 for n in r) and min(r[2:]) > 0 for r in values):
+                raise ValueError("Invalid replay region")
     if spec.get("steps") and "input" in spec:
         request.setdefault("assess",True)
     result = engine(request,"run",directory)
+    if mode == "proxy" and (spec.get("regions") or spec.get("sources")):
+        result.setdefault("warnings", []).append("Regions and sources are deferred to full replay.")
     save(directory,"recipe.json",spec)
     result["files"] = sorted([x.name for x in directory.iterdir()] + ["report.json"])
     save(directory,"report.json",result)
@@ -174,7 +185,11 @@ def main(args):
             variants = spec.pop("variants",None)
             if not isinstance(variants,dict) or not variants:
                 raise ValueError("Expected variants mapping names to arrays of steps")
+            if not isinstance(spec.get("steps", []), list):
+                raise ValueError("Expected an array of steps")
             for label, extra in variants.items():
+                if not isinstance(extra, list):
+                    raise ValueError("Each variant must contain an array of steps")
                 jobs.append((label,dict(spec,steps=spec.get("steps",[])+extra)))
         def group(directory):
             summary = []
@@ -183,6 +198,8 @@ def main(args):
                 child.mkdir()
                 try:
                     item = render(prepare(job,base),child,"proxy" if draft_group else "run")
+                except (OSError, ValueError) as exc:
+                    raise EngineError({"ok":False, "job":i, "error":str(exc)}) from exc
                 except EngineError as exc:
                     exc.detail["job"] = i
                     raise

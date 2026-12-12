@@ -20,6 +20,14 @@ async def test():
                 assert not (await client.call_tool("inspect_document",{"path":"test/result.comp","layers_only":True})).isError
                 out=await client.call_tool("edit_document",{"recipe":recipe,"output":"../bad"})
                 assert out.isError
+                for request in [
+                    {"mode":"run","output":"test","recipe":recipe},
+                    {"mode":"run","output":"test/result.comp/bad","recipe":recipe},
+                    {"mode":"variants","output":"bad","recipe":dict(recipe,variants={"a":[{"op":"place","path":"../outside.png"}]})},
+                    {"output":"bad","recipe":dict(recipe,steps=[{"op":"invert","mask":{"kind":"file","path":"../outside.png"}}])}
+                ]:
+                    denied = await client.call_tool("edit_document", request)
+                    assert denied.isError and not (Path(root)/"bad").exists()
                 print("MCP stdio OK: discovery, reference, save, image, inspect, path refusal")
 
 asyncio.run(asyncio.wait_for(test(), timeout=120))

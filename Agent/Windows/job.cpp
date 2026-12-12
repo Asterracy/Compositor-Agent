@@ -230,9 +230,12 @@ void Job::apply(Fields &f) {
             view.scopeLimit = -1;
             if (f.flag("deep")) {
                 l.deep = filters::renderCameraRaw(*deep(), settings, view, nullptr);
+                check(bool(l.deep), "Deep camera render failed");
                 l.raster = rasterFromDeep(*l.deep);
             } else if (auto result = filters::renderCameraRaw(*l.raster, settings, view, nullptr).raster)
                 l.raster = result;
+            else
+                check(settings.isIdentity(), "Camera render failed");
         }
         warnings.push_back(op + " creates a " + (l.deep ? "16" : "8") + "-bit composite layer.");
     } else if (op == "autoLevels") {

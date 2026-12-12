@@ -256,6 +256,11 @@ class Native(unittest.TestCase):
         project = self.output / "result.comp"
         manifest = project / "manifest.json"
         doc = json.loads(manifest.read_bytes())
+        doc["layers"][0]["shape"] = {"kind": "Rectangle", "red": 2, "green": 0, "blue": 0, "cornerRadius": 0}
+        manifest.write_text(json.dumps(doc), encoding="utf-8")
+        call("layers", project, fail=True)
+        call("inspect", project, fail=True)
+        del doc["layers"][0]["shape"]
         doc["layers"][0]["imageFile"] = "../../bad.png"
         manifest.write_text(json.dumps(doc), encoding="utf-8")
         call("layers", project, fail=True)

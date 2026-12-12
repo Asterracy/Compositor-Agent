@@ -111,6 +111,14 @@ J execute(Fields f, int &step) {
         validateDocument(d);
     }
     step = -1;
+    // Align export validation with the v14 reader before encoding any layer.
+    if (seen.contains("comp")) {
+        uint64_t pixels = 0;
+        for (const auto &layer : d.layers)
+            if (layer.raster)
+                pixels += uint64_t(layer.raster->width) * layer.raster->height;
+        check(pixels <= 100000000, "v14 exceeds 100 MP of layers. Merge layers or omit comp.");
+    }
     auto result = job.describe();
     for (auto &r : regions) {
         check(r.is_array() && r.size() == 4, "Expected [x,y,w,h]");

@@ -38,6 +38,22 @@ Transform transform(Fields f) {
     f.finish();
     return t;
 }
+void validateShape(Fields f) {
+    auto kind = f.text("kind");
+    check(kind == "Rectangle" || kind == "Ellipse" || kind == "Line", "Unknown v14 shape");
+    for (auto key : {"red", "green", "blue"})
+        number(f.take(key), key, 0, 1);
+    number(f.take("cornerRadius"), "cornerRadius", 0, 30000);
+    check(!f.flag("smoothing"), "Smoothed shape metadata unavailable");
+    if (kind == "Line") {
+        f.num("lineWidth", 1, .01, 2000);
+        for (auto key : {"start", "end"})
+            if (f.has(key))
+                for (auto &v : f.array(key, 2, 2))
+                    number(v, key, 0, 1);
+    }
+    f.finish();
+}
 const vector<string> alignments = {"Left", "Center", "Right"};
 J textStyle(const TextContent &t) {
     J v = {
@@ -149,6 +165,7 @@ void Job::loadProject(QString path, bool metadata) {
             if (f.has("shape")) {
                 auto shape = f.take("shape");
                 check(shape.is_object() && !f.has("text"), "Invalid shape metadata");
+                validateShape(Fields(shape));
                 l.shapeJson = shape.dump();
             }
             if (f.has("text"))
