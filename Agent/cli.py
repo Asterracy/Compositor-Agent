@@ -12,7 +12,13 @@ import tempfile
 
 FROZEN = getattr(sys, "frozen", False)
 ROOT = Path(sys.executable if FROZEN else __file__).resolve().parent
-VERSION = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+try:
+    VERSION = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+except (OSError, UnicodeError):
+    if __name__ == "__main__":
+        print(json.dumps({"ok":False, "code":"incomplete_install", "error":"Missing or unreadable VERSION. Reinstall the complete package."}))
+        sys.exit(1)
+    raise
 BINARY = "engine.exe" if os.name == "nt" else "engine"
 ENGINE = ROOT / BINARY if FROZEN or (ROOT / BINARY).is_file() else ROOT.parent / "bin" / BINARY
 HELP = f"""compositor-agent {VERSION} | Compositor 1.5.3 | native
@@ -300,6 +306,9 @@ if __name__=="__main__":
         data = main(sys.argv[1:])
         if data is not None:
             print(json.dumps(data,ensure_ascii=False,allow_nan=False))
+    except KeyboardInterrupt:
+        print(json.dumps({"ok":False, "code":"interrupted", "version":VERSION, "error":"Operation interrupted"}))
+        sys.exit(130)
     except Exception as e:
         failure = e.detail if isinstance(e,EngineError) else {"ok":False,"error":str(e)}
         failure.setdefault("version", VERSION)

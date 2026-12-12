@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,27 @@ def smoke(cli, tmp):
     assert not (tmp/"bad").exists() and not list(tmp.glob(".compositor-*"))
     assert before == hashlib.sha256(source.read_bytes()).digest()
     print("Portable CLI OK, long path characters",len(str(source)),flush=True)
+    if mac:
+        # Interrupt the actual running CLI once its exclusive staging folder exists.
+        interrupted = tmp / "interrupted"
+        group = tmp / "interrupt.json"
+        group.write_text(json.dumps({"exports": ["jpg"]}))
+        process = subprocess.Popen([cli, "batch", group, interrupted, *([source]*50)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            deadline = time.monotonic() + 30
+            while not list(tmp.glob(".compositor-*")):
+                assert process.poll() is None and time.monotonic() < deadline
+                time.sleep(.01)
+            process.send_signal(signal.SIGINT)
+            stdout, stderr = process.communicate(timeout=30)
+            assert process.returncode == 130 and json.loads(stdout)["code"] == "interrupted", (stdout, stderr)
+            assert not interrupted.exists() and not list(tmp.glob(".compositor-*"))
+            print("Real SIGINT cleanup OK", flush=True)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
     for example in (root/"examples").glob("*.json"):
         obj = json.loads(example.read_text(encoding="utf-8"))
         if example.stem == "batch":
