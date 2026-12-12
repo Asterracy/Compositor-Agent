@@ -63,41 +63,4 @@ jobs:
     needs: publish
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, windows-2022]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    steps:
-      - name: Install from the public release and run the first edit
-        shell: bash
-        run: |
-          set -euo pipefail
-          base=https://github.com/Asterracy/Compositor-Agent/releases/download/v2.0.0-beta.1
-          script=install.sh
-          if [[ "$RUNNER_OS" == Windows ]]; then script=install.ps1; fi
-          examples=Compositor-Agent-2.0.0-beta.1-examples.zip
-          for name in SHA256SUMS "$script" "$examples"; do
-            curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors -fsSL "$base/$name" -o "$name"
-          done
-          for name in "$script" "$examples"; do
-            test "$(awk -v f="$name" '$2==f {print $1}' SHA256SUMS)" = "$(openssl dgst -sha256 -r "$name" | cut -d' ' -f1)"
-          done
-          unzip -q "$examples"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            pwsh -NoProfile -File ./install.ps1 -Action Install
-            cli="$(cygpath -u "$LOCALAPPDATA")/Compositor-Agent/2.0.0-beta.1/compositor.exe"
-          else
-            bash install.sh install
-            cli="$HOME/.local/share/compositor-agent/2.0.0-beta.1/compositor"
-          fi
-          "$cli" capabilities
-          "$cli" run examples/first-edit.json first-edit
-          test -s first-edit/result.png && test -s first-edit/result.comp/manifest.json
-          "$cli" inspect first-edit/result.png | jq -e '.ok and .width==640 and .height==400'
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            pwsh -NoProfile -File ./install.ps1 -Action Uninstall
-          else
-            bash install.sh uninstall
-          fi
+    uses: ./.github/workflows/check-download.yml
