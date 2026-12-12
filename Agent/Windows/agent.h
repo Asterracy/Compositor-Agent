@@ -121,6 +121,7 @@ filters::CameraRawSettings camera(Fields &, Image);
 struct Job {
     Document d;
     string active;
+    string proxyBase; // Eight-bit draft of a 16-bit RAW layer, never a direct paint target.
     J warnings = J::array(), extra = J::object();
     Job() { d.id = newId(); }
     Image render() const { return SoftwareRenderer().render(d, 0, 0, d.width, d.height); }

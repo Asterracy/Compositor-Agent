@@ -49,6 +49,37 @@ class Native(unittest.TestCase):
         self.assertEqual(json.loads((self.output / "recipe.json").read_text("utf-8")), self.spec)
         self.assertEqual(original, digest(self.source))
 
+    def test_deep_identity(self):
+        import numpy as np
+        # Adjacent 16-bit values collapse to one code in an 8-bit intermediate.
+        values = [123, 124, 58000, 45678]
+        Image.fromarray(np.array([values], dtype=np.uint16)).save(self.source)
+        spec = dict(input=str(self.source), exports=["comp", "png16"])
+        call("run", "-", self.output, recipe=spec)
+        for name in ("result.comp", "result-16.png"):
+            destination = self.root / ("check-" + name.replace(".", "-"))
+            call("run", "-", destination, recipe=dict(input=str(self.output / name), exports=["tiff16"]))
+            file = destination / "result-16.tiff"
+            with Image.open(file) as image:
+                self.assertEqual(image.tag_v2[259], 1)  # one uncompressed RGBA strip
+                offset, = image.tag_v2[273]
+                self.assertEqual(image.tag_v2[258], (16,) * 4)
+            data = file.read_bytes()
+            dtype = "<u2" if data[:2] == b"II" else ">u2"
+            decoded = np.frombuffer(data, dtype=dtype, count=16, offset=offset)
+            self.assertEqual(decoded.reshape(4, 4).tolist(), [[v, v, v, 65535] for v in values])
+
+    def test_place_and_blends(self):
+        blends = call("schema")["layerOptions"]["blend"]
+        spec = dict(canvas=dict(width=64, height=48), exports=["comp", "png"],
+                    steps=[dict(op="place", path=str(self.source), name=mode, blend=mode,
+                                visible=mode == "Normal") for mode in blends])
+        call("run", "-", self.output, recipe=spec)
+        layers = call("layers", self.output / "result.comp")["layers"]
+        self.assertEqual([layer["blend"] for layer in layers], blends)
+        with Image.open(self.output / "result.png") as image:
+            self.assertEqual(image.convert("RGB").tobytes(), bytes([68, 102, 136]) * 64 * 48)
+
     def test_camera(self):
         spec = dict(canvas=dict(width=48, height=32), before=True, preview=12, exports=["png", "jpg"],
                     steps=[dict(op="shape", color="#888888"), dict(op="camera", exposure=.5),
@@ -100,6 +131,17 @@ class Native(unittest.TestCase):
         fallback = call("proxy", "-", self.root / "large", recipe=dict(spec, preview=800))
         self.assertEqual(fallback["proxy"]["decode"], "full")
         call("proxy", "-", self.root / "bad", recipe=dict(spec, steps=[dict(op="resize", width=4, height=4)]), fail=True)
+        paint = dict(op="brush", points=[[128, 256]], diameter=64, hardness=1, color="#ff0000")
+        call("proxy", "-", self.root / "base", recipe=dict(spec, steps=[dict(paint, target="Base")]), fail=True)
+        saved = dict(spec, steps=[dict(op="stamp", name="Editable"), dict(paint, target="Editable")],
+                     exports=["png"], preview=256)
+        path = self.root / "stroke"
+        call("proxy", "-", path, recipe=saved)
+        replay = self.root / "painted"
+        call("run", path / "recipe.json", replay)
+        for file, xy in [(path / "preview.png", (32, 64)), (replay / "result.png", (128, 256))]:
+            with Image.open(file) as image:
+                self.assertEqual(image.getpixel(xy)[:3], (255, 0, 0))
         self.assertEqual(digest(source), before)
         print("LibRaw milliseconds (half/full)", proxy["rawDecodeMs"], full["rawDecodeMs"])
         print("Engine peak working set bytes (proxy/replay)", proxy["peakWorkingSetBytes"], full["peakWorkingSetBytes"])
@@ -192,6 +234,17 @@ class Native(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             functions["publish"](self.output, interrupt)
         self.assertFalse(self.output.exists())
+        self.assertFalse(list(self.root.glob(".compositor-*")))
+        # A different writer creates an empty directory after preflight.
+        # Even an empty destination must survive the exclusive rename.
+        occupied = self.root / "occupied"
+        def competing_writer(path):
+            (path / "unpublished").write_bytes(b"partial")
+            occupied.mkdir()
+            return {}
+        with self.assertRaises(OSError):
+            functions["publish"](occupied, competing_writer)
+        self.assertEqual(list(occupied.iterdir()), [])
         self.assertFalse(list(self.root.glob(".compositor-*")))
         broken = self.root / "bad.png"
         broken.write_bytes(b"not a PNG")

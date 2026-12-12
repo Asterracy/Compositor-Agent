@@ -101,3 +101,24 @@ LibRaw 0.22.2 uses camera WB, fixed brightness, sRGB primaries, linear exposure 
 For a CFA source at least twice the requested long edge, proxy requests LibRaw half_size before unpack, verifies the oriented decoded dimensions and reduces further as needed. The sensor buffer can still be full size. Non-CFA and smaller sources use full development. Unsupported coordinate mappings fail. The report adds proxy.decode, proxy.decoded, rawDecodeMs and peakWorkingSetBytes. Peak memory covers the engine process, including output work. Proxy accepts a fixed grid of 256–4096 px, scales supported strokes and masks, and skips final exports, source dumps and regions. The saved recipe keeps original coordinates and export options. Use preview for layout changes and run for original-resolution replay.
 
 Embedded profiles recognized by Qt are converted to sRGB. Untagged images are treated as sRGB. The raster stack is premultiplied RGBA8. Integer deep layers retain 16-bit data. Deep composites pass through half precision and 8-bit edits retain only their original precision. No end-to-end HDR or color matching with Apple RAW is claimed. Exact opaque PNG identity is required. JPEG flat-field tests allow one code value for quantization. Linear EXR uses an absolute 0.001 tolerance for HALF conversion. Real-camera NEF and Mac-to-Windows project comparisons need separate evidence.
+
+## Verification notes
+
+The branch workflow builds an x64 Release console program, expands the runtime ZIP outside the build tree, and runs the native and shared tests there. The real MCP client discovers three tools over stdio, requests the schema, renders an image, reads a saved project and checks workspace refusal. PRs run these Windows checks with read-only permissions. On branch pushes and manual runs, the workflow also transfers a synthetic v14 project from Windows to the original Swift renderer and back to a clean Windows runner. Each leg checks layer IDs, the active adjustment, a Unicode layer name, 50% mask coverage and all 3,072 decoded RGBA pixels. The temporary project artifacts contain only manifest and image data.
+
+All image inputs in CI are generated. The synthetic DNG is an uncompressed 1024 × 768 Bayer ramp, with a second orientation for replay. Tests require a 384 × 512 intermediate after a quarter turn, a 192 × 256 draft, and original 768 × 1024 replay at 16 bits. They also check the full-decode fallback for an 800 px request. A painted stamp must line up at both scales. Use a named stamp for direct RAW retouching, since full replay restores the 16-bit base. A separate one-row test round-trips the integer samples 123, 124, 58000 and 45678 through PNG16 and v14 to uncompressed TIFF16. Blend tests check serialization of all 24 names, not visual parity for every mode.
+
+The four competing CLI processes and failed batch exercise real writes. Two orchestration tests inject a KeyboardInterrupt and a competing empty directory between preflight and rename. They exercise cleanup and exclusive publication without simulating the renderer. They do not model a power loss. Production image quality, arbitrary project compatibility, real-camera NEF variants and OS service-account deployment need separate testing.
+
+### Measured Windows build
+
+The [Windows x64 job for f62942b](https://github.com/Asterracy/Compositor-Agent/actions/runs/48989507320/job/150680554027) passed 11 native tests, 15 shared tests, MCP stdio and the synthetic project writer on Windows Server 2022. The MSVC Release engine was 2,493,952 bytes. The extracted directory occupied 37,500,054 bytes in files including notices, with a 10,789,513-byte runtime ZIP and a separate 102,657,546-byte source ZIP. Python, optional MCP packages and test dependencies are extra.
+
+| Synthetic DNG, single run | RAW open through conversion and scaling | Engine peak working set |
+| --- | ---: | ---: |
+| Half-size draft | 17.42 ms | 18,604,032 bytes |
+| Full replay | 86.06 ms | 39,530,496 bytes |
+
+These are per-process observations. Timings exclude Python startup and exports. Peak memory includes the engine's output work. Sensor type, scene size and runner load affect both measurements.
+
+On the portable Linux CPU build, all 13 native tests, all 15 shared tests and the MCP client passed. An additional synthetic 4096 × 3072 DNG with a Unicode filename passed Agent/test_raw.py with a 900 × 1200 proxy and 3072 × 4096 preview and replay grids. The test checked the source hash and the presence of a final JPEG only for replay.

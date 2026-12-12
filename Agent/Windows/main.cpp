@@ -84,6 +84,8 @@ J execute(Fields f, int &step) {
             d.width = base.raster->width;
             d.height = base.raster->height;
             job.add(move(base));
+            if (limit)
+                job.proxyBase = job.active;
         }
     } else {
         Fields canvas(f.take("canvas"));

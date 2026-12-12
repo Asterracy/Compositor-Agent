@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp:
         print(mode, size, round(time.monotonic()-start, 3), "seconds")
         if mode == "proxy":
             assert max(size) <= spec["preview"]
-            assert json.loads((out/"recipe.json").read_text()) == spec
+            assert json.loads((out/"recipe.json").read_text(encoding="utf-8")) == spec
         elif mode == "preview":
             full = size
         else:

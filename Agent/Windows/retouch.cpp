@@ -233,6 +233,8 @@ void Job::retouch(string op, Fields &f) {
     int w = d.width, h = d.height;
     Transform placement{0, 0, double(w), double(h)};
     if (target)
+        check(proxyBase != target->id, "Use stamp before retouching RAW. Full replay uses 16-bit pixels.");
+    if (target)
         check(target->raster && !target->deep && !target->text && target->shapeJson.empty() &&
                   target->transform == placement && target->raster->width == w && target->raster->height == h,
               "Use stamp first: need full-canvas untransformed 8-bit pixels");
