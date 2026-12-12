@@ -1,0 +1,25 @@
+# Windows x64 headless backend
+
+## Goal
+
+Ship a native Windows console renderer that a local agent can drive through the same JSON recipes, CLI and stdio MCP tools as the macOS edition. It must work offline after setup without launching a GUI, requiring a logged-in desktop, Photoshop, a Mac, a remote service or an interactive RAW sheet. Keep deployment small. Provide implementation, tests and reproducible build instructions.
+
+## Integration boundaries
+
+- Start from the current main branch of Asterracy/Compositor-Agent. Use a dedicated windows-headless branch. Preserve the macOS engine, public command names, recipe schema and report fields. Keep a single Python orchestrator. Document any additions.
+- Evaluate reuse of [CompositorWindows](https://github.com/Cengokill/CompositorWindows/tree/95f2e8839686c3be665c7c5b763401b6cecb8653) at that exact revision. Inspect its CMakeLists.txt, src/imaging/raw_develop.*, src/filters/CameraRaw.*, src/render, src/retouch, src/persistence and relevant tests. Prefer a small C++20 console target with selected libraries. Its top-level build assumes CMAKE_SOURCE_DIR, exact Qt and locked codecs. Avoid a blind add_subdirectory or shipping the desktop app. If a module is unavailable, implement a working equivalent and document tradeoffs. Pin and verify dependency sources. Retain attribution and third-party notices, review codec redistribution before packaging.
+- Agent/cli.py sends one JSON object on stdin with _mode (inspect, layers, validate or run), optionally _proxy. Read Agent/Entry.swift and Agent/Fields.swift for behavior. Return one UTF-8 JSON object on stdout, diagnostics on stderr, nonzero on error. Support Windows Unicode paths and spaces, engine.exe discovery and invocation without shell interpolation. Keep MCP project confinement, limits and explicit input validation.
+- Adapt Darwin renamex_np to native Windows same-volume exclusive publication. Refuse existing targets including races, path escapes and writes into .comp bundles. Clean failed staging and never overwrite inputs. Reject unsupported steps, invalid ranges, duplicate keys and ambiguous bit depths with actionable structured errors. No false capability flags.
+
+## Delivery sequence
+
+1. Deliver a vertical slice first. Native build on Windows x64, doctor that generates the real shape and camera self-test, schema, inspect, validate, run, preview, PNG/JPEG import/export, canvas, crop, resize, camera adjustments, preview.png, recipe.json and report.json. Check decoded pixels, dimensions and exit codes.
+2. Add LibRaw RAW development including a reproducible non-private RAW fixture, orientation, white balance, exposure, color and bit-depth handling. Test NEF support when available. Add proxy and full replay from the original, preserving full-size coordinates, exports and masks. The pinned developRaw previewMaxSide downsamples after full development. Implement a genuine reduced decode where possible. Report fallback accurately and measure timings and peak memory. Never replace final export with an upscaled preview.
+3. Cover batch, variants, proxy-batch, proxy-variants, quality metrics, layer and mask operations, clone, healing, distortion, geometry and .comp v14 interoperability. Check all operations and adjustments against Agent/schema.json in a capability matrix. Implement portable substitutes for Vision selections where practical. Explicitly flag differences in face/skin/sky, color, HDR and precision. Never substitute a full-image mask for an unavailable selection.
+4. Verify the existing MCP interface with a real stdio client. Update docs with PowerShell build, installation, sample commands, supported architectures, binary footprint, limitations and tests. Provide a reproducible package with runtime dependencies and notices. No public release or upstream changes.
+
+## Acceptance and handoff
+
+- Add a least-privilege GitHub Actions Windows runner for build and real engine integration tests on pull requests and manual dispatch. No secrets or write token required in CI. Use pinned dependencies. Exercise a clean staged install outside the build tree. Do not bundle private samples. Run portable tests locally too. Preserve the Mac suite (Agent/test.py and Agent/test_mcp.py). Distinguish test doubles from actual renders.
+- Include invalid JSON, unsupported operations, duplicate keys, out-of-bounds edits, Unicode paths, overwrite races, cancellation/failure cleanup, source hashes, batch failure, and deterministic reference pixels. Use exact comparisons for lossless identity operations and justified tolerances for independent color pipelines. Record actual Windows build and CI outcomes, untested cases and remaining gaps.
+- Work through implementation and verification, beyond a plan or scaffolding. If blocked on native infrastructure, finish independent code and tests and provide a runnable CI path. Return a reviewable branch or patch, test commands and results. Do not merge, force push, publish a release or modify other repositories.

@@ -1,0 +1,200 @@
+#!/usr/bin/python3 -I
+"""Local CLI for the native Compositor renderer. No network or background process."""
+import ctypes
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+ENGINE = ROOT / "engine" if (ROOT / "engine").is_file() else ROOT.parent / "bin" / "engine"
+HELP = """compositor-agent 2.0 | Compositor 1.5.3 | macOS
+  schema                         JSON recipe reference
+  layers PROJECT.comp            read manifest without decoding pixels
+  inspect INPUT                  dimensions, layer IDs, sampled histogram
+  validate RECIPE                execute edits in memory without exporting
+  run RECIPE NEW_DIR             verified outputs, preview, recipe, report
+  proxy RECIPE NEW_DIR           draft RAW decode, full-size recipe for replay
+  preview RECIPE NEW_DIR         just preview, regions and report
+  proxy-variants RECIPE NEW_DIR  compare RAW drafts and keep final recipes
+  proxy-batch RECIPE NEW_DIR INPUT...  preview RAW set at draft resolution
+  batch RECIPE NEW_DIR INPUT...  apply the same steps to each input
+  variants RECIPE NEW_DIR        compare named arrays of extra steps
+  doctor                         native render and resource check
+Use - for a UTF-8 JSON recipe on stdin. Paths inside a file resolve against
+its directory. All writes go to a new directory. Steps use zero-based indexes.
+"""
+
+def unique(items):
+    result = {}
+    for k, v in items:
+        if k in result:
+            raise ValueError("Duplicate key " + k)
+        result[k] = v
+    return result
+
+def path(value, base):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a local file path")
+    p = (base / Path(value).expanduser()).resolve(strict=True)
+    if not p.is_file() and not (p.is_dir() and p.suffix.lower() == ".comp"):
+        raise ValueError("Expected a regular file or .comp package")
+    return str(p)
+
+def prepare(spec, base):
+    if not isinstance(spec, dict) or any(key.startswith("_") for key in spec):
+        raise ValueError("Expected a recipe object")
+    if "input" in spec:
+        spec["input"] = path(spec["input"],base)
+    for i, s in enumerate(spec.get("steps", [])):
+        if not isinstance(s, dict):
+            raise ValueError("Expected an object at step " + str(i))
+        for entry in (s, s.get("mask")):
+            if isinstance(entry,dict) and "path" in entry:
+                entry["path"] = path(entry["path"],base)
+    return spec
+
+class EngineError(Exception):
+    def __init__(self, detail):
+        self.detail = detail
+
+def engine(spec, mode, directory=None):
+    proc = subprocess.run([str(ENGINE)], cwd=directory, capture_output=True, text=True,
+        input=json.dumps(dict(spec,_mode=mode),allow_nan=False), timeout=1800)
+    try:
+        answer = json.loads(proc.stdout)
+    except ValueError:
+        raise ValueError(f"Native engine exited {proc.returncode}. {proc.stderr[-500:]}")
+    if proc.returncode or not answer.get("ok"):
+        raise EngineError(answer)
+    return answer
+
+def save(directory, name, obj):
+    (directory/name).write_text(json.dumps(obj,ensure_ascii=False,indent=2,allow_nan=False)+"\n")
+
+def render(spec, directory, mode="run"):
+    request = dict(spec)
+    if mode in ("proxy","preview"):
+        request["exports"] = []
+    if mode=="proxy":
+        request["_proxy"] = request.get("preview",1200)
+        request.pop("regions",None)
+        request.pop("sources",None)
+    if spec.get("steps") and "input" in spec:
+        request.setdefault("assess",True)
+    result = engine(request,"run",directory)
+    save(directory,"recipe.json",spec)
+    result["files"] = sorted([x.name for x in directory.iterdir()] + ["report.json"])
+    save(directory,"report.json",result)
+    return result
+
+def publish(destination, generate):
+    dest = Path(destination).expanduser().absolute()
+    dest = dest.parent.resolve(strict=True) / dest.name
+    if os.path.lexists(dest):
+        raise ValueError("Output exists. Choose a fresh directory: "+str(dest))
+    parent = dest.parent.resolve(strict=True)
+    if any(p.suffix.lower()==".comp" for p in (parent,*parent.parents)):
+        raise ValueError("Refusing to write inside a .comp package")
+    temp = Path(tempfile.mkdtemp(dir=parent,prefix=".compositor-"))
+    try:
+        answer = generate(temp)
+        # Darwin RENAME_EXCL protects against a concurrent job choosing the same output.
+        libc = ctypes.CDLL(None,use_errno=True)
+        if libc.renamex_np(os.fsencode(temp),os.fsencode(dest),4):
+            raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+        temp = None
+        return dict(answer,output=str(dest))
+    finally:
+        if temp is not None:
+            shutil.rmtree(temp,ignore_errors=True)
+
+def main(args):
+    if not args or args[0] in ("-h","--help","help"):
+        print(HELP)
+        return
+    draft_group = args[0] in ("proxy-batch","proxy-variants")
+    cmd = args[0].removeprefix("proxy-") if draft_group else args[0]
+    if cmd == "schema" and len(args)==1:
+        return json.loads((ROOT/"schema.json").read_text())
+    if cmd == "doctor" and len(args)==1:
+        spec = {"canvas":{"width":32,"height":24},"steps":[{"op":"shape","color":"#888888"},{"op":"camera","exposure":0.5}]}
+        result = engine(spec,"inspect")
+        if result["stats"]["meanRGB"][0] <= 136:
+            raise ValueError("Camera Raw self-test failed")
+        return {"ok":True,"agentVersion":result["agentVersion"],"engine":result["engine"],"projectFormat":result["projectFormat"],"cameraRaw":True}
+    if cmd == "layers" and len(args)==2:
+        local = path(args[1],Path.cwd())
+        if not local.lower().endswith(".comp"):
+            raise ValueError("layers expects a .comp project")
+        return engine({"input":local},"layers")
+    if cmd == "inspect" and len(args)==2:
+        return engine({"input":path(args[1],Path.cwd())},"inspect")
+    if not ((cmd=="validate" and len(args)==2) or (cmd in ("run","preview","proxy","variants") and len(args)==3)
+            or (cmd=="batch" and len(args)>=4)):
+        raise ValueError(HELP)
+    source = args[1]
+    base = Path.cwd() if source=="-" else Path(source).resolve().parent
+    spec = json.loads(sys.stdin.read() if source=="-" else Path(source).read_text(encoding="utf-8"),object_pairs_hook=unique)
+    if not isinstance(spec,dict):
+        raise ValueError("Expected a recipe object")
+    if cmd in ("batch","variants"):
+        jobs = []
+        if cmd=="batch":
+            if "input" in spec or "canvas" in spec:
+                raise ValueError("Omit input and canvas in a batch template")
+            for arg in args[3:]:
+                jobs.append((Path(arg).name,dict(spec,input=path(arg,Path.cwd()))))
+        else:
+            variants = spec.pop("variants",None)
+            if not isinstance(variants,dict) or not variants:
+                raise ValueError("Expected variants mapping names to arrays of steps")
+            for label, extra in variants.items():
+                jobs.append((label,dict(spec,steps=spec.get("steps",[])+extra)))
+        def group(directory):
+            summary = []
+            for i,(label,job) in enumerate(jobs):
+                child = directory/f"{i:03}"
+                child.mkdir()
+                try:
+                    item = render(prepare(job,base),child,"proxy" if draft_group else "run")
+                except EngineError as exc:
+                    exc.detail["job"] = i
+                    raise
+                summary.append({"label":label,"directory":child.name,"stats":item["stats"],"warnings":item["warnings"],"quality":item.get("quality")})
+            if len(summary) <= 20:
+                # Use Compositor itself to assemble the numbered contact sheet.
+                columns = min(3,len(summary))
+                steps = [{"op":"shape","color":"#15171b"}]
+                for i, info in enumerate(summary):
+                    x,y = (i % columns)*480,(i // columns)*360
+                    w,h = info["stats"]["sampleSize"]
+                    scale = min(456/w,300/h)
+                    steps.extend([{"op":"place","path":str(directory/info["directory"]/"preview.png"),
+                                   "x":x+(480-w*scale)/2,"y":y+12+(300-h*scale)/2,"w":max(1,w*scale),"h":max(1,h*scale)},
+                                  {"op":"text","content":info["directory"],"x":x+4,"y":y+308,
+                                   "font":"Helvetica-Bold","size":16}])
+                sheet = {"canvas":{"width":columns*480,"height":360*((len(summary)+columns-1)//columns)},
+                         "exports":[],"steps":steps,"preview":3000}
+                with tempfile.TemporaryDirectory(dir=directory) as tmp:
+                    engine(sheet,"run",Path(tmp))
+                    (Path(tmp)/"preview.png").rename(directory/"compare.png")
+            save(directory,"index.json",summary)
+            return {"ok":True,"jobs":summary}
+        return publish(args[2],group)
+    prepare(spec,base)
+    if cmd=="validate":
+        return engine(spec,"validate")
+    return publish(args[2],lambda directory:render(spec,directory,cmd))
+
+if __name__=="__main__":
+    try:
+        data = main(sys.argv[1:])
+        if data is not None:
+            print(json.dumps(data,ensure_ascii=False,allow_nan=False))
+    except Exception as e:
+        print(json.dumps(e.detail if isinstance(e,EngineError) else {"ok":False,"error":str(e)},ensure_ascii=False))
+        sys.exit(1)

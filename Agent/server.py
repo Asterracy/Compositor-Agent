@@ -1,0 +1,70 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mcp==1.30.0"]
+# ///
+"""Optional MCP stdio adapter. Launch with a dedicated working directory."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+from typing import Any, Literal
+from mcp.server.fastmcp import FastMCP, Image
+
+if len(sys.argv) != 2:
+    raise SystemExit("Usage: uv run --script server.py WORKSPACE")
+root = Path(sys.argv[1]).resolve(strict=True)
+if not root.is_dir() or root in {Path("/"),Path.home()}:
+    raise SystemExit("Choose a dedicated project directory")
+cli = Path(__file__).resolve().with_name("cli.py")
+mcp = FastMCP("Compositor Agent")
+
+def local(value: str) -> str:
+    if not isinstance(value,str) or not value or Path(value).is_absolute() or ".." in Path(value).parts:
+        raise ValueError("Use a relative path within the project")
+    resolved = (root/value).resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError("Path leaves the project")
+    return str(resolved)
+
+def invoke(*args, recipe=None):
+    proc = subprocess.run([str(cli),*args],text=True,capture_output=True,cwd=root,
+                          input=json.dumps(recipe,allow_nan=False) if recipe is not None else None)
+    if proc.returncode:
+        raise ValueError(proc.stdout[:1500])
+    return json.loads(proc.stdout)
+
+@mcp.tool()
+def recipe_reference() -> dict:
+    """Get Compositor operations, controls, ranges, mask conventions, formats and an example."""
+    return invoke("schema")
+
+@mcp.tool()
+def inspect_document(path: str, layers_only: bool=False) -> dict:
+    """Read a project or image. Use layers_only on .comp for a fast metadata-only query."""
+    return invoke("layers" if layers_only else "inspect",local(path))
+
+@mcp.tool(structured_output=False)
+def edit_document(recipe: dict[str,Any], output: str, mode: Literal["preview","run","proxy","variants","proxy-variants"]="preview"):
+    """Use relative project paths. Write to a new folder and return a preview or comparison. Use recipe_reference for valid JSON."""
+    if "input" in recipe:
+        recipe["input"] = local(recipe["input"])
+    def resolve_steps(steps):
+        if not isinstance(steps,list):
+            raise ValueError("Steps must be an array")
+        for step in steps:
+            for entry in (step,step.get("mask")):
+                if isinstance(entry,dict) and "path" in entry:
+                    entry["path"] = local(entry["path"])
+    resolve_steps(recipe.get("steps",[]))
+    for extra in recipe.get("variants",{}).values():
+        resolve_steps(extra)
+    dest = local(output)
+    answer = invoke(mode,"-",dest,recipe=recipe)
+    resources = [json.dumps(answer,ensure_ascii=False)]
+    image = Path(dest)/("compare.png" if mode.endswith("variants") else "preview.png")
+    if image.is_file() and image.stat().st_size <= 4_000_000:
+        resources.append(Image(path=image))
+    return resources
+
+if __name__=="__main__":
+    mcp.run(transport="stdio")

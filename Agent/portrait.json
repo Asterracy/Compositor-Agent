@@ -1,0 +1,11 @@
+{
+  "input":"photo.NEF",
+  "preview":1500,
+  "before":true,
+  "steps":[
+    {"op":"exposure","name":"Face light","exposure":0.18,"mask":{"kind":"face","feather":35}},
+    {"op":"curves","name":"Contrast","points":[[0,2],[56,54],[175,179],[255,253]],"opacity":0.55}
+  ],
+  "masks":["Face light"],
+  "exports":["comp","jpg"]
+}

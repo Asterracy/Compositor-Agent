@@ -1,0 +1,398 @@
+[
+  {
+    "case": "direct/clone",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/clone",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/brush",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/brush",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/liquify",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/liquify",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/smudge",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/smudge",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/distort",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/distort",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/camera",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/camera",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/lens",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/lens",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/bloom",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/bloom",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/progressiveBlur",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/progressiveBlur",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/tonalContrast",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/tonalContrast",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/dither",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/dither",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/scanlines",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/scanlines",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "direct/vignette",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/vignette",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/exposure",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/hsl",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/levels",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/curves",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/balance",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/bw",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/gradient",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/grain",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/blur",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/motion",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/noise",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/invert",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/mask",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/text",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/cloneOffset",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/group",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/crop",
+    "pixels": 15225,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/resize",
+    "pixels": 13300,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/turn",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/flip",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/duplicate",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/wrap",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/merge",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/autoLevels",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/line",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/colorRange",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/magicWand",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/spot",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/gradientFill",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/blurBrush",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/erase",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/trim",
+    "pixels": 20115,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/combo",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/stroke",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/shadow",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/innerShadow",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/innerGlow",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/outerGlow",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/overlay",
+    "pixels": 38400,
+    "different": 0,
+    "maxChannelDelta": 0
+  },
+  {
+    "case": "project/Z8-full",
+    "pixels": 45441024,
+    "different": 0,
+    "maxChannelDelta": 0
+  }
+]

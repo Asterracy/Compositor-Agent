@@ -1,0 +1,12 @@
+{
+  "input": "photo.jpg",
+  "before": true,
+  "preview": 1440,
+  "steps": [
+    {"op":"camera","name":"Light","highlights":-21,"shadows":14,"vibrance":6,
+     "mixer":{"Blues":{"luminance":-5,"saturation":-4}},
+     "grading":{"shadows":{"hue":213,"saturation":4},"highlights":{"hue":41,"saturation":5}}},
+    {"op":"curves","name":"Contrast","points":[[0,3],[54,51],[172,176],[255,252]],"opacity":0.55}
+  ],
+  "exports": ["comp","jpg"]
+}
