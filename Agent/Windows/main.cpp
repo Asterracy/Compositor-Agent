@@ -19,6 +19,14 @@ J parse(const string &raw) {
 }
 J execute(Fields f, int &step) {
     string mode = f.text("_mode", "inspect");
+    if (mode == "layers") {
+        Job job;
+        job.loadProject(qs(f.text("input")), true);
+        f.finish();
+        auto info = job.describe();
+        info["metadataOnly"] = true;
+        return info;
+    }
     bool run = mode == "run";
     check(run || mode == "inspect" || mode == "validate", "Unknown mode");
     if (run) {
@@ -29,15 +37,18 @@ J execute(Fields f, int &step) {
             check(!dir.dirName().endsWith(".comp", Qt::CaseInsensitive), "Cannot write in a .comp package");
         } while (dir.cdUp());
     }
+    auto sources = f.array("sources", 32), masks = f.array("masks", 32);
     auto steps = f.array("steps", 256), regions = f.array("regions", 32);
     int side = f.dim("preview", 1200, 4096), quality = int(lround(f.num("quality", .94, 0, 1) * 100));
     bool before = f.flag("before"), assess = f.flag("assess", before);
-    auto formats = f.take("exports", J::array({"png"}));
+    auto formats = f.take("exports", J::array({"comp", "png"}));
     check(formats.is_array(), "Expected exports array");
     set<string> seen;
     for (auto &v : formats) {
         string fmt = str(v);
-        check((fmt == "png" || fmt == "jpg" || fmt == "png16") && seen.insert(fmt).second,
+        check((fmt == "exr" || fmt == "pdf" || fmt == "tiff" || fmt == "tiff16" || fmt == "comp" ||
+               fmt == "png" || fmt == "jpg" || fmt == "png16") &&
+                  seen.insert(fmt).second,
               "Unsupported or duplicate export: " + fmt);
     }
     Job job;
@@ -48,16 +59,24 @@ J execute(Fields f, int &step) {
     if (f.has("input")) {
         auto path = qs(f.text("input"));
         bool raw = isRaw(path);
+        if (path.endsWith(".psd", Qt::CaseInsensitive) || path.endsWith(".psb", Qt::CaseInsensitive))
+            job.warnings.push_back("Photoshop import uses the merged RGB composite only.");
         check(raw || !limit, "Proxy requires RAW");
-        auto base = raw ? develop(path, Fields(f.take("raw", J::object())), limit, job.extra) : decode(path);
-        if (limit)
-            job.warnings.push_back(job.extra.at("proxy").at("decode") == "full"
-                                       ? "Full decode fallback. Replay the saved recipe for final output."
-                                       : "Half-size draft only. Replay the saved recipe for final output.");
-        base.name = "Base";
-        d.width = base.raster->width;
-        d.height = base.raster->height;
-        job.add(move(base));
+        if (path.endsWith(".comp", Qt::CaseInsensitive))
+            job.loadProject(path, false);
+        else {
+            auto base =
+                raw ? develop(path, Fields(f.take("raw", J::object())), limit, job.extra) : decode(path);
+            if (limit)
+                job.warnings.push_back(
+                    job.extra.at("proxy").at("decode") == "full"
+                        ? "Full decode fallback. Replay the saved recipe for final output."
+                        : "Half-size draft only. Replay the saved recipe for final output.");
+            base.name = "Base";
+            d.width = base.raster->width;
+            d.height = base.raster->height;
+            job.add(move(base));
+        }
     } else {
         Fields canvas(f.take("canvas"));
         d.width = canvas.dim("width");
@@ -89,6 +108,8 @@ J execute(Fields f, int &step) {
         check(x + integer(r[2], "width") <= d.width && y + integer(r[3], "height") <= d.height,
               "Region outside canvas");
     }
+    job.extract(result, masks, true, run);
+    job.extract(result, sources, false, run);
     if (mode == "validate")
         return result;
     auto image = pixels(job.render());
@@ -102,9 +123,21 @@ J execute(Fields f, int &step) {
     int i = 0;
     for (auto &r : regions)
         writeImage(QString("region-%1.png").arg(i++), image.copy(r[0], r[1], r[2], r[3]));
+    shared_ptr<const DeepImage> wide;
+    if (seen.contains("exr") || seen.contains("png16") || seen.contains("tiff16"))
+        wide = job.deep();
     for (auto &fmt : seen) {
-        if (fmt == "png16")
-            writeImage("result-16.png", pixels(job.deep()));
+        if (fmt == "comp") {
+            job.saveProject("result.comp");
+            result["projectReloaded"] = true;
+        } else if (fmt == "png16")
+            writeImage("result-16.png", pixels(wide));
+        else if (fmt == "tiff16")
+            writeImage("result-16.tiff", pixels(wide));
+        else if (fmt == "pdf")
+            pdf(image, d.resolution);
+        else if (fmt == "exr")
+            exr(*wide);
         else
             writeImage(qs("result." + fmt), image, quality);
     }

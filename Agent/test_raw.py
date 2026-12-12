@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
         out = root / mode
         recipe = root / "proxy" / "recipe.json" if mode == "run" else "-"
         start = time.monotonic()
-        proc = subprocess.run([cli,mode,recipe,out], text=True, input=json.dumps(spec),
+        proc = subprocess.run([sys.executable,"-I",cli,mode,recipe,out], encoding="utf-8", input=json.dumps(spec),
                               capture_output=True, timeout=300)
         if proc.returncode:
             raise RuntimeError(proc.stdout)

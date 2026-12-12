@@ -11,7 +11,8 @@ import unittest
 cli = Path(sys.argv.pop(1)).resolve() if len(sys.argv)>1 else Path(__file__).resolve().with_name('cli.py')
 
 def call(*args, recipe=None, fail=False):
-    p = subprocess.run([str(cli), *args], text=True, input=json.dumps(recipe) if recipe is not None else None,
+    command = [sys.executable, "-I", str(cli)] if cli.suffix == ".py" else [str(cli)]
+    p = subprocess.run([*command, *args], encoding="utf-8", input=json.dumps(recipe) if recipe is not None else None,
                        capture_output=True, timeout=45)
     info = json.loads(p.stdout)
     assert (p.returncode == 0) != fail and (info.get("ok",True) != fail), (p.stdout,p.stderr)
@@ -98,7 +99,13 @@ class Integration(unittest.TestCase):
     def test_psd(self):
         call("run","-",self.out,recipe=canvas(exports=["png"]))
         file=self.root/"fixture.psd"
-        subprocess.run(["/usr/bin/sips","-s","format","psd",self.out/"result.png","--out",file],capture_output=True,check=True)
+        if sys.platform != "darwin":
+            # Same solid composite as the canvas above, three planar RGB channels.
+            import struct
+            file.write_bytes(struct.pack(">4sH6xHIIHH12xH", b"8BPS", 1, 3, 160, 240, 8, 3, 0)
+                             + b"".join(bytes([v]) * (240*160) for v in [68, 102, 136]))
+        else:
+            subprocess.run(["/usr/bin/sips","-s","format","psd",self.out/"result.png","--out",file],capture_output=True,check=True)
         info=call("inspect",file)
         self.assertEqual(info["stats"]["visiblePixels"],240*160)
         self.assertEqual(info["width"],240)

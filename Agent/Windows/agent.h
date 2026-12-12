@@ -92,19 +92,29 @@ struct Fields {
             throw runtime_error("Unsupported or unexpected field: " + data.begin().key());
     }
 };
+Point point(const J &);
 J parse(const string &);
 Image raster(const QImage &);
 QImage pixels(Image);
 QImage pixels(shared_ptr<const DeepImage>);
+Gray gray(QImage);
 QImage grayImage(Gray);
 bool isRaw(QString);
 Layer develop(QString, Fields, int, J &);
 Layer decode(QString);
 Layer imageLayer(QImage);
+void pdf(const QImage &, double);
+void exr(const DeepImage &);
 void writeImage(QString, QImage, int quality = 94);
 QImage thumb(QImage, int side);
 J stats(QImage);
 J assessment(const J &, const J &);
+J toV14(const string &);
+string fromV14(J);
+string adjustment(string, Fields &);
+string autoLevels(Image, Fields &);
+J rgb(QColor);
+uint32_t seed(Fields &);
 filters::CameraRawSettings camera(Fields &, Image);
 struct Job {
     Document d;
@@ -113,12 +123,27 @@ struct Job {
     Job() { d.id = newId(); }
     Image render() const { return SoftwareRenderer().render(d, 0, 0, d.width, d.height); }
     shared_ptr<const DeepImage> deep() const {
+        // Avoid half-float quantization for an untouched integer layer.
+        if (d.layers.size() == 1) {
+            const auto &l = d.layers.front();
+            if (l.deep && l.visible && l.opacity == 1 && !l.mask && l.maskSourceId.empty() &&
+                !l.effects.active() && l.deep->width == d.width && l.deep->height == d.height &&
+                l.transform == Transform{0, 0, double(d.width), double(d.height)})
+                return l.deep;
+        }
         auto result = SoftwareRenderer().renderDeep(d, 0, 0, d.width, d.height);
         return result->isHdr() ? hdrTo16Bit(*result) : result;
     }
     Layer &findLayer(string);
     void add(Layer);
     void scale(Fields &);
+    void command(string, Fields &);
+    void trim(Fields &);
+    void loadProject(QString, bool);
+    void saveProject(QString) const;
+    Gray selection(Fields, Layer &, bool region = false);
+    void extract(J &, const J &, bool masks, bool run);
+    void retouch(string, Fields &);
     void apply(Fields &);
     void options(Fields &, Layer &);
     J describe() const;

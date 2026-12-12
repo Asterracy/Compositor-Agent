@@ -29,5 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install Pillow==11.3.0
+          python -m pip install Pillow==11.3.0 mcp==1.30.0 OpenEXR==3.3.5 numpy==2.3.2
           python Agent/Windows/test_engine.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
+          python Agent/test.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
+          python Agent/test_mcp.py "$env:RUNNER_TEMP/Compositor Agent/server.py"

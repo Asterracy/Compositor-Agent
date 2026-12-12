@@ -35,6 +35,19 @@ void Job::options(Fields &f, Layer &l) {
             check(bool(findLayer(p).raster), "clipTo needs pixels");
         l.maskSourceId = p.empty() ? "" : findLayer(p).id;
     }
+    if (f.has("mask")) {
+        Fields m(f.take("mask"));
+        if (m.data.contains("kind") && m.data.at("kind") == "clear") {
+            m.take("kind");
+            m.finish();
+            l.mask.reset();
+        } else
+            l.mask = Mask{selection(m, l)};
+    }
+    if (f.has("maskEnabled")) {
+        check(bool(l.mask), "No mask to toggle");
+        l.mask->enabled = f.flag("maskEnabled");
+    }
     if (l.raster) {
         auto &t = l.transform;
         t.x = f.num("x", t.x);
@@ -56,11 +69,41 @@ void Job::options(Fields &f, Layer &l) {
 }
 void Job::apply(Fields &f) {
     string op = f.text("op");
+    static const set<string> rasterOps = {
+        "heal",          "distort",  "brush",           "erase",     "clone",    "spot",
+        "smudge",        "liquify",  "gradientFill",    "blurBrush", "lens",     "bloom",
+        "tonalContrast", "vignette", "progressiveBlur", "dither",    "scanlines"};
+    if (rasterOps.contains(op))
+        return retouch(op, f);
     Layer l;
     l.name = op;
+    if (op == "move" || op == "duplicate" || op == "merge" || op == "wrap" || op == "ungroup" ||
+        op == "copyMask" || op == "toggleMaskLink")
+        return command(op, f);
+    if (op == "trim")
+        return trim(f);
+    if (op == "replace") {
+        auto &target = findLayer(f.text("target"));
+        check(!target.adjustmentJson.empty(), "replace requires an adjustment");
+        target.adjustmentJson = adjustment(f.text("kind"), f);
+        options(f, target);
+        return;
+    }
     if (op == "crop" || op == "resize") {
         int w = f.dim("width"), h = f.dim("height");
         surface(w, h);
+        if (op == "move" || op == "duplicate" || op == "merge" || op == "wrap" || op == "ungroup" ||
+            op == "copyMask" || op == "toggleMaskLink")
+            return command(op, f);
+        if (op == "trim")
+            return trim(f);
+        if (op == "replace") {
+            auto &target = findLayer(f.text("target"));
+            check(!target.adjustmentJson.empty(), "replace requires an adjustment");
+            target.adjustmentJson = adjustment(f.text("kind"), f);
+            options(f, target);
+            return;
+        }
         if (op == "crop")
             d = editing::cropDocument(d, {f.num("x", 0), f.num("y", 0), double(w), double(h)});
         else {
@@ -108,6 +151,9 @@ void Job::apply(Fields &f) {
         auto c = f.color("color");
         l.name = f.text("kind", "Rectangle");
         double r = f.num("radius", 0, 0, 30000);
+        auto style = rgb(c);
+        style["kind"] = l.name;
+        style["cornerRadius"] = r;
         QImage image(w, h, QImage::Format_RGBA8888_Premultiplied);
         image.fill(Qt::transparent);
         QPainter p(&image);
@@ -122,11 +168,16 @@ void Job::apply(Fields &f) {
             p.drawEllipse(box);
         } else if (l.name == "Line") {
             check(!r, "Radius only for rectangles");
-            p.setPen(QPen(c, f.num("lineWidth", 1, 1, 2000), Qt::SolidLine, Qt::RoundCap));
+            double lw = f.num("lineWidth", 1, 1, 2000);
+            style["lineWidth"] = lw;
+            style["start"] = {0, 0};
+            style["end"] = {1, 1};
+            p.setPen(QPen(c, lw, Qt::SolidLine, Qt::RoundCap));
             p.drawLine(box.topLeft(), box.bottomRight());
         } else
             throw runtime_error("Unknown shape kind");
         p.end();
+        l.shapeJson = style.dump();
         l.raster = raster(image);
     } else if (op == "text") {
         auto content = qs(f.text("content"));
@@ -155,7 +206,22 @@ void Job::apply(Fields &f) {
         img.fill(Qt::transparent);
         QPainter p(&img);
         p.setFont(font);
-        p.setPen(f.color("color"));
+        auto c = f.color("color");
+        p.setPen(c);
+        TextContent style;
+        style.value = content.toStdString();
+        style.fontFamily = name.toStdString();
+        style.fontSize = font.pixelSize();
+        style.red = c.redF();
+        style.green = c.greenF();
+        style.blue = c.blueF();
+        style.tracking = font.letterSpacing();
+        style.alignment = TextAlignment(align);
+        if (flags & Qt::TextWordWrap) {
+            style.boxWidth = w;
+            style.boxHeight = h;
+        }
+        l.text = style;
         p.drawText(img.rect().adjusted(12, 12, -12, -12), flags, content);
         p.end();
         l.name = "Text";
@@ -173,8 +239,13 @@ void Job::apply(Fields &f) {
                 l.raster = result;
         }
         warnings.push_back(op + " creates a " + (l.deep ? "16" : "8") + "-bit composite layer.");
-    } else
-        throw runtime_error("Unsupported operation: " + op);
+    } else if (op == "autoLevels") {
+        l.adjustmentJson = autoLevels(render(), f);
+        l.name = "Auto Levels";
+    } else {
+        l.adjustmentJson = adjustment(op, f);
+        l.name = str(parse(l.adjustmentJson).at("kind"));
+    }
     add(move(l));
     options(f, d.layers.back());
 }
@@ -182,7 +253,9 @@ J Job::describe() const {
     J layers = J::array();
     for (auto &l : d.layers) {
         auto t = l.transform;
-        string kind = l.group                    ? "group"
+        string kind = l.text                     ? "text"
+                      : !l.shapeJson.empty()     ? "shape"
+                      : l.group                  ? "group"
                       : l.adjustmentJson.empty() ? "pixels"
                                                  : str(parse(l.adjustmentJson).at("kind"));
         J row = {{"id", l.id},

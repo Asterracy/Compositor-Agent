@@ -1,5 +1,6 @@
 #include "agent.h"
 #include <QColorSpace>
+#include <QDataStream>
 #include <QImageReader>
 #include <QImageWriter>
 #include <QPainter>
@@ -20,6 +21,18 @@ QImage pixels(shared_ptr<const DeepImage> a) {
                   QImage::Format_RGBA64_Premultiplied)
         .copy();
 }
+Gray gray(QImage i) {
+    i = i.convertToFormat(QImage::Format_Grayscale8);
+    int w = i.width(), h = i.height();
+    surface(w, h);
+    auto m = make_shared<GrayRaster>();
+    m->width = w;
+    m->height = h;
+    m->pixels.resize(size_t(w) * h);
+    for (int y = 0; y < h; y++)
+        memcpy(m->pixels.data() + size_t(y) * w, i.constScanLine(y), w);
+    return m;
+}
 QImage grayImage(Gray m) {
     QImage out(m->width, m->height, QImage::Format_Grayscale8);
     check(!out.isNull(), "Mask allocation failed");
@@ -32,6 +45,9 @@ Layer imageLayer(QImage img) {
     Layer l;
     int w = img.width(), h = img.height();
     surface(w, h);
+    check(img.format() != QImage::Format_RGBA16FPx4 && img.format() != QImage::Format_RGBX16FPx4 &&
+              img.format() != QImage::Format_RGBA16FPx4_Premultiplied,
+          "Floating-point input unavailable");
     if (img.depth() == 64 || img.format() == QImage::Format_Grayscale16) {
         auto i = img.convertToFormat(QImage::Format_RGBA64_Premultiplied);
         auto deep = makeDeep(w, h, DeepImage::Format::Unorm16);
@@ -43,15 +59,85 @@ Layer imageLayer(QImage img) {
     l.raster = raster(img);
     return l;
 }
+// Read only the merged RGB composite. Do not infer alpha from extra channels.
+static Layer photoshop(QFile &file) {
+    QDataStream stream(&file);
+    quint32 signature, w, h;
+    quint16 version, channels, depth, mode, compression;
+    stream >> signature >> version;
+    stream.skipRawData(6);
+    stream >> channels >> h >> w >> depth >> mode;
+    check(signature == 0x38425053 && (version == 1 || version == 2) && channels == 3 && depth == 8 &&
+              mode == 3,
+          "Expected 8-bit, three-channel RGB PSD/PSB");
+    surface(int(w), int(h));
+    auto length = [&](bool wide) {
+        if (wide) {
+            quint64 v;
+            stream >> v;
+            return v;
+        }
+        quint32 v;
+        stream >> v;
+        return quint64(v);
+    };
+    for (int i = 0; i < 3; i++) {
+        auto n = length(i == 2 && version == 2);
+        check(n <= quint64(file.bytesAvailable()) && file.seek(file.pos() + qint64(n)),
+              "Truncated Photoshop section");
+    }
+    stream >> compression;
+    check(compression <= 1, "Expected raw or PackBits composite");
+    vector<int> sizes(h * 3, int(w));
+    if (compression)
+        for (auto &count : sizes) {
+            if (version == 1) {
+                quint16 n;
+                stream >> n;
+                count = n;
+            } else {
+                auto n = length(false);
+                check(n <= w * 3, "Invalid PackBits row");
+                count = int(n);
+            }
+        }
+    QImage image(int(w), int(h), QImage::Format_RGBA8888);
+    check(!image.isNull(), "PSD allocation failed");
+    image.fill(Qt::black);
+    for (quint32 c = 0; c < 3; c++)
+        for (quint32 y = 0; y < h; y++) {
+            int count = sizes[c * h + y];
+            auto data = file.read(count);
+            check(data.size() == count, "Truncated Photoshop scanline");
+            auto dst = image.scanLine(int(y));
+            quint32 x = 0;
+            for (int k = 0; k < count;) {
+                int code = compression ? int(int8_t(data[k++])) : 0;
+                if (code == -128)
+                    continue;
+                int n = 1 + abs(code);
+                check(x + n <= w && k + (code < 0 ? 1 : n) <= count, "Invalid PackBits run");
+                for (int i = 0; i < n; i++)
+                    dst[4 * (x++) + c] = uint8_t(data[k + (code < 0 ? 0 : i)]);
+                k += code < 0 ? 1 : n;
+            }
+            check(x == w, "Incomplete Photoshop row");
+        }
+    check(stream.status() == QDataStream::Ok, "Invalid Photoshop header");
+    return imageLayer(image);
+}
 Layer decode(QString path) {
     QFile file(path);
     check(file.open(QIODevice::ReadOnly) && file.size() <= 512LL * 1024 * 1024,
           "Cannot open image or file too large");
+    if (file.peek(4) == "8BPS")
+        return photoshop(file);
     QImageReader reader(&file);
     reader.setDecideFormatFromContent(true);
     reader.setAutoTransform(true);
     auto format = reader.format();
-    check(format == "png" || format == "jpeg", "Expected PNG/JPEG or supported camera RAW");
+    check(format == "png" || format == "jpeg" || format == "tiff",
+          "Expected PNG/JPEG/TIFF or supported camera RAW");
     auto size = reader.size();
     surface(size.width(), size.height());
     auto img = reader.read();
@@ -74,7 +160,7 @@ void writeImage(QString path, QImage img, int quality) {
     check(!img.isNull(), "Empty output");
     QFile f(path);
     check(f.open(QIODevice::WriteOnly | QIODevice::NewOnly), "Cannot create " + path.toStdString());
-    QImageWriter w(&f, jpg ? "jpeg" : "png");
+    QImageWriter w(&f, jpg ? "jpeg" : path.endsWith(".tiff") ? "tiff" : "png");
     if (jpg)
         w.setQuality(quality);
     check(w.write(img) && f.flush(), "Encoding failed: " + w.errorString().toStdString());

@@ -31,12 +31,19 @@ def prepare():
                 or subprocess.check_output(git + ["status", "--porcelain"])):
             raise SystemExit(f"Expected clean {repo} at {sha} in {directory}")
     if sys.platform == "win32":
-        archive = root / "qtbase.7z"
-        if not archive.exists():
-            urllib.request.urlretrieve(qt, archive)
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
-            raise SystemExit("Wrong qtbase.7z checksum")
-        subprocess.run(["7z", "x", "-y", "-bso0", str(archive), "-o" + str(root / "qt")], check=True)
+        formats = qt.replace("qt.qt6.683.win64", "qt.qt6.683.addons.qtimageformats.win64").replace("qtbase-", "qtimageformats-")
+        unpack("qtbase.7z", qt, digest)
+        unpack("qtimageformats.7z", formats, "55f4d6aeb3270da0d3f88318e704aadf73dbd4c64b6dd17811cc5988062a5cd0")
+
+
+def unpack(name, url, expected):
+    archive = root / name
+    if not archive.exists():
+        urllib.request.urlretrieve(url, archive)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+        raise SystemExit(f"Wrong {name} checksum")
+    subprocess.run(["7z", "x", "-y", "-bso0", str(archive), "-o" + str(root / "qt")], check=True)
+
 
 if __name__ == "__main__":
     prepare()

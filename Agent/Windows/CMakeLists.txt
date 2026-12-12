@@ -33,7 +33,7 @@ set(units core/DeepImage core/CompositeCache graphics/StackRenderer graphics/Lay
     graphics/NonLocalMeans graphics/PixelAlgorithms graphics/BrushCoverage graphics/BrushSession
     graphics/GrowingBrushSession filters/CameraRaw filters/CameraRawShadows filters/PixelFilters
     filters/RimLight filters/VolumetricLight render/SoftwareRenderer render/ReduceNoiseFrames
-    effects/Adjustments editing/DocumentGeometry editing/Snapping editing_transform/TransformGeometry
+    effects/Adjustments effects_tools/Levels editing/DocumentGeometry editing/Snapping editing_transform/TransformGeometry
     editing_transform/Distortion layers/LayerOperations retouch/RetouchSession)
 if(MSVC)
     list(APPEND units core/Document graphics/BilinearRows graphics/ParallelBatch
@@ -70,7 +70,7 @@ target_link_libraries(native PUBLIC Qt6::Core)
 if(MSVC)
     target_link_libraries(native PUBLIC ole32 d3d11 d3dcompiler dxgi d2d1 windowscodecs)
 endif()
-add_executable(engine main.cpp images.cpp camera.cpp job.cpp raw.cpp)
+add_executable(engine main.cpp images.cpp camera.cpp job.cpp raw.cpp adjustments.cpp layers.cpp project.cpp formats.cpp masks.cpp retouch.cpp)
 target_precompile_headers(engine PRIVATE agent.h)
 target_include_directories(engine PRIVATE "${deps}/json/single_include")
 target_link_libraries(engine PRIVATE native Qt6::Gui libraw)
@@ -79,9 +79,19 @@ install(FILES ../cli.py ../server.py ../schema.json DESTINATION .)
 if(MSVC)
     install(FILES "${qt}/bin/Qt6Core.dll" "${qt}/bin/Qt6Gui.dll" DESTINATION .)
     install(FILES "${qt}/plugins/platforms/qoffscreen.dll" DESTINATION platforms)
-    install(FILES "${qt}/plugins/imageformats/qjpeg.dll" DESTINATION imageformats)
+    install(FILES "${qt}/plugins/imageformats/qjpeg.dll" "${qt}/plugins/imageformats/qtiff.dll" DESTINATION imageformats)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
     include(InstallRequiredSystemLibraries)
 else()
     set_target_properties(engine PROPERTIES INSTALL_RPATH "${qt}/lib")
 endif()
+
+find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+set(mac "${CMAKE_CURRENT_SOURCE_DIR}/../../Compositor/Rendering")
+add_custom_command(OUTPUT PatchPixels.c DitherPixels.c
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/kernels.py" "${mac}" "${CMAKE_CURRENT_BINARY_DIR}"
+    DEPENDS kernels.py "${mac}/PatchPixels.c" "${mac}/DitherPixels.c" VERBATIM)
+add_library(local_pixels STATIC PatchPixels.c DitherPixels.c "${mac}/HealPixels.c")
+target_include_directories(local_pixels PUBLIC "${mac}")
+target_compile_definitions(local_pixels PRIVATE heal_coverage_bounds=local_coverage_bounds spot_heal=local_spot_heal)
+target_link_libraries(engine PRIVATE local_pixels)
