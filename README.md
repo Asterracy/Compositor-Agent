@@ -5,7 +5,7 @@ Run reproducible photo edits from JSON, Python CLI or a local MCP client. The re
 | Platform | Status | Entry point |
 | --- | --- | --- |
 | macOS on Apple silicon | Tested native engine, Agent 2.0 | [Build and run](Agent/README.md) |
-| Windows x64 | Planned native backend | [Scope and acceptance tests](docs/windows-headless.md) |
+| Windows x64 | Native C++20 console backend | [Build, package and limitations](docs/windows.md) |
 
 ## Quick check on Mac
 

@@ -1,5 +1,7 @@
 # Headless RAW recipes for Compositor
 
+Windows x64 users can follow the [native build, install and capability matrix](../docs/windows.md). The CLI and stdio server are shared.
+
 This experimental branch builds a standalone renderer from Compositor v1.5.3. It was developed with Codex. The part most useful to current upstream may be the RAW path. It runs without a window or interactive develop sheet. Current Compositor already has an [editor-integrated MCP bridge](https://github.com/robbietilton/Compositor/blob/main/docs/mcp.md). This branch predates that integration in its choice of base and does not target the current project format.
 
 ## Try a draft and replay

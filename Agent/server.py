@@ -13,13 +13,13 @@ from mcp.server.fastmcp import FastMCP, Image
 if len(sys.argv) != 2:
     raise SystemExit("Usage: uv run --script server.py WORKSPACE")
 root = Path(sys.argv[1]).resolve(strict=True)
-if not root.is_dir() or root in {Path("/"),Path.home()}:
+if not root.is_dir() or root == root.parent or root == Path.home():
     raise SystemExit("Choose a dedicated project directory")
 cli = Path(__file__).resolve().with_name("cli.py")
 mcp = FastMCP("Compositor Agent")
 
 def local(value: str) -> str:
-    if not isinstance(value,str) or not value or Path(value).is_absolute() or ".." in Path(value).parts:
+    if not isinstance(value,str) or not value or Path(value).anchor or (sys.platform == "win32" and ":" in value) or ".." in Path(value).parts:
         raise ValueError("Use a relative path within the project")
     resolved = (root/value).resolve()
     if not resolved.is_relative_to(root):
@@ -27,8 +27,9 @@ def local(value: str) -> str:
     return str(resolved)
 
 def invoke(*args, recipe=None):
-    proc = subprocess.run([str(cli),*args],text=True,capture_output=True,cwd=root,
-                          input=json.dumps(recipe,allow_nan=False) if recipe is not None else None)
+    # Keep child processes off the MCP reader's pipe even for read-only commands.
+    proc = subprocess.run([sys.executable,"-I",str(cli),*args],encoding="utf-8",capture_output=True,cwd=root,
+                          input=json.dumps(recipe,allow_nan=False) if recipe is not None else "")
     if proc.returncode:
         raise ValueError(proc.stdout[:1500])
     return json.loads(proc.stdout)
@@ -52,13 +53,19 @@ def edit_document(recipe: dict[str,Any], output: str, mode: Literal["preview","r
         if not isinstance(steps,list):
             raise ValueError("Steps must be an array")
         for step in steps:
+            if not isinstance(step, dict):
+                raise ValueError("Expected step objects")
             for entry in (step,step.get("mask")):
                 if isinstance(entry,dict) and "path" in entry:
                     entry["path"] = local(entry["path"])
     resolve_steps(recipe.get("steps",[]))
+    if not isinstance(recipe.get("variants", {}), dict):
+        raise ValueError("Expected a variant object")
     for extra in recipe.get("variants",{}).values():
         resolve_steps(extra)
     dest = local(output)
+    if (root/output).is_symlink():
+        raise ValueError("Output must be a new directory")
     answer = invoke(mode,"-",dest,recipe=recipe)
     resources = [json.dumps(answer,ensure_ascii=False)]
     image = Path(dest)/("compare.png" if mode.endswith("variants") else "preview.png")

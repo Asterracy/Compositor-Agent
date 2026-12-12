@@ -10,8 +10,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-ENGINE = ROOT / "engine" if (ROOT / "engine").is_file() else ROOT.parent / "bin" / "engine"
-HELP = """compositor-agent 2.0 | Compositor 1.5.3 | macOS
+BINARY = "engine.exe" if os.name == "nt" else "engine"
+ENGINE = ROOT / BINARY if (ROOT / BINARY).is_file() else ROOT.parent / "bin" / BINARY
+HELP = """compositor-agent 2.0 | Compositor 1.5.3 | native
   schema                         JSON recipe reference
   layers PROJECT.comp            read manifest without decoding pixels
   inspect INPUT                  dimensions, layer IDs, sampled histogram
@@ -49,6 +50,10 @@ def prepare(spec, base):
         raise ValueError("Expected a recipe object")
     if "input" in spec:
         spec["input"] = path(spec["input"],base)
+    if not isinstance(spec.get("steps", []), list):
+        raise ValueError("Expected an array of steps")
+    if len(spec.get("steps", [])) > 256:
+        raise ValueError("Expected at most 256 steps")
     for i, s in enumerate(spec.get("steps", [])):
         if not isinstance(s, dict):
             raise ValueError("Expected an object at step " + str(i))
@@ -62,7 +67,7 @@ class EngineError(Exception):
         self.detail = detail
 
 def engine(spec, mode, directory=None):
-    proc = subprocess.run([str(ENGINE)], cwd=directory, capture_output=True, text=True,
+    proc = subprocess.run([str(ENGINE)], cwd=directory, capture_output=True, encoding="utf-8",
         input=json.dumps(dict(spec,_mode=mode),allow_nan=False), timeout=1800)
     try:
         answer = json.loads(proc.stdout)
@@ -73,19 +78,36 @@ def engine(spec, mode, directory=None):
     return answer
 
 def save(directory, name, obj):
-    (directory/name).write_text(json.dumps(obj,ensure_ascii=False,indent=2,allow_nan=False)+"\n")
+    with (directory/name).open("x", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2, allow_nan=False)
+        f.write("\n")
 
 def render(spec, directory, mode="run"):
     request = dict(spec)
+    if "exports" in spec:
+        formats = spec["exports"]
+        allowed = {"comp","png","png16","tiff","tiff16","jpg","exr","pdf"}
+        if (not isinstance(formats,list) or any(not isinstance(x,str) or x not in allowed for x in formats)
+                or len(formats) != len(set(formats))):
+            raise ValueError("Unknown or duplicate export format")
     if mode in ("proxy","preview"):
         request["exports"] = []
     if mode=="proxy":
         request["_proxy"] = request.get("preview",1200)
-        request.pop("regions",None)
-        request.pop("sources",None)
+        for field in ("regions", "sources"):
+            values = request.pop(field, [])
+            if not isinstance(values, list) or len(values) > 32:
+                raise ValueError(f"Expected at most 32 {field}")
+            if field == "sources" and not all(isinstance(x, str) and x for x in values):
+                raise ValueError("Invalid source reference")
+            if field == "regions" and not all(isinstance(r, list) and len(r) == 4
+                    and all(type(n) is int and 0 <= n <= 30000 for n in r) and min(r[2:]) > 0 for r in values):
+                raise ValueError("Invalid replay region")
     if spec.get("steps") and "input" in spec:
         request.setdefault("assess",True)
     result = engine(request,"run",directory)
+    if mode == "proxy" and (spec.get("regions") or spec.get("sources")):
+        result.setdefault("warnings", []).append("Regions and sources are deferred to full replay.")
     save(directory,"recipe.json",spec)
     result["files"] = sorted([x.name for x in directory.iterdir()] + ["report.json"])
     save(directory,"report.json",result)
@@ -93,6 +115,9 @@ def render(spec, directory, mode="run"):
 
 def publish(destination, generate):
     dest = Path(destination).expanduser().absolute()
+    if dest.name in ("", ".", "..") or (os.name == "nt" and
+            (":" in dest.name or dest.name.rstrip(" .") != dest.name or dest.is_reserved())):
+        raise ValueError("Invalid output directory")
     dest = dest.parent.resolve(strict=True) / dest.name
     if os.path.lexists(dest):
         raise ValueError("Output exists. Choose a fresh directory: "+str(dest))
@@ -102,10 +127,18 @@ def publish(destination, generate):
     temp = Path(tempfile.mkdtemp(dir=parent,prefix=".compositor-"))
     try:
         answer = generate(temp)
-        # Darwin RENAME_EXCL protects against a concurrent job choosing the same output.
-        libc = ctypes.CDLL(None,use_errno=True)
-        if libc.renamex_np(os.fsencode(temp),os.fsencode(dest),4):
-            raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+        # All three operations are same-volume and exclusive even for empty directories.
+        if os.name == "nt":
+            os.rename(temp, dest)  # MoveFileExW without MOVEFILE_REPLACE_EXISTING
+        else:
+            libc = ctypes.CDLL(None, use_errno=True)
+            src, dst = os.fsencode(temp), os.fsencode(dest)
+            if sys.platform == "darwin":
+                status = libc.renamex_np(src, dst, 4)  # RENAME_EXCL
+            else:
+                status = libc.renameat2(-100, src, -100, dst, 1)  # RENAME_NOREPLACE
+            if status:
+                raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
         temp = None
         return dict(answer,output=str(dest))
     finally:
@@ -119,7 +152,7 @@ def main(args):
     draft_group = args[0] in ("proxy-batch","proxy-variants")
     cmd = args[0].removeprefix("proxy-") if draft_group else args[0]
     if cmd == "schema" and len(args)==1:
-        return json.loads((ROOT/"schema.json").read_text())
+        return json.loads((ROOT/"schema.json").read_text(encoding="utf-8"))
     if cmd == "doctor" and len(args)==1:
         spec = {"canvas":{"width":32,"height":24},"steps":[{"op":"shape","color":"#888888"},{"op":"camera","exposure":0.5}]}
         result = engine(spec,"inspect")
@@ -152,7 +185,11 @@ def main(args):
             variants = spec.pop("variants",None)
             if not isinstance(variants,dict) or not variants:
                 raise ValueError("Expected variants mapping names to arrays of steps")
+            if not isinstance(spec.get("steps", []), list):
+                raise ValueError("Expected an array of steps")
             for label, extra in variants.items():
+                if not isinstance(extra, list):
+                    raise ValueError("Each variant must contain an array of steps")
                 jobs.append((label,dict(spec,steps=spec.get("steps",[])+extra)))
         def group(directory):
             summary = []
@@ -161,6 +198,8 @@ def main(args):
                 child.mkdir()
                 try:
                     item = render(prepare(job,base),child,"proxy" if draft_group else "run")
+                except (OSError, ValueError) as exc:
+                    raise EngineError({"ok":False, "job":i, "error":str(exc)}) from exc
                 except EngineError as exc:
                     exc.detail["job"] = i
                     raise
@@ -191,6 +230,8 @@ def main(args):
     return publish(args[2],lambda directory:render(spec,directory,cmd))
 
 if __name__=="__main__":
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     try:
         data = main(sys.argv[1:])
         if data is not None:

@@ -1,0 +1,119 @@
+name: Windows headless
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [windows-headless]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - name: Build and stage
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python Agent/Windows/setup.py
+          cmake -S Agent/Windows -B build/native -G "Visual Studio 17 2022" -A x64
+          cmake --build build/native --config Release --parallel 4
+          python Agent/Windows/package.py build/package
+          Expand-Archive build/package/Compositor-Agent-x64.zip "$env:RUNNER_TEMP/Compositor Agent"
+      - name: Test staged engine
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --require-hashes --only-binary=:all: -r Agent/Windows/test-requirements.txt
+          python -u Agent/Windows/test_engine.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
+      - name: Shared recipe suite
+        shell: pwsh
+        run: |
+          python -u Agent/test.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"
+      - name: MCP stdio
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          python -u Agent/test_mcp.py "$env:RUNNER_TEMP/Compositor Agent/server.py"
+      - name: Keep tested package and corresponding sources
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: compositor-windows-x64
+          path: build/package/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Write synthetic Windows project
+        if: github.event_name != 'pull_request'
+        run: python Agent/Windows/exchange.py "$env:RUNNER_TEMP/Compositor Agent/cli.py" build/exchange
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name != 'pull_request'
+        with:
+          name: windows-v14
+          path: build/exchange/result.comp/
+          if-no-files-found: error
+          retention-days: 1
+  mac:
+    if: github.event_name != 'pull_request'
+    needs: native
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-v14
+          path: build/windows.comp
+      - name: Build existing Swift engine
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r Agent/Windows/test-requirements.txt
+          bash Agent/build.sh
+      - name: Read Windows project and write Mac project
+        run: python Agent/Windows/exchange.py Agent/cli.py build/exchange build/windows.comp
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-v14
+          path: build/exchange/result.comp/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Mac regression tests
+        run: |
+          python Agent/test.py
+          python Agent/test_mcp.py
+  roundtrip:
+    needs: mac
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mac-v14
+          path: build/mac.comp
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: compositor-windows-x64
+          path: build/package
+      - name: Verify Mac project with packaged Windows engine
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --require-hashes --only-binary=:all: -r Agent/Windows/test-requirements.txt
+          Expand-Archive build/package/Compositor-Agent-x64.zip "$env:RUNNER_TEMP/Compositor Agent"
+          python Agent/Windows/exchange.py "$env:RUNNER_TEMP/Compositor Agent/cli.py" build/exchange build/mac.comp
