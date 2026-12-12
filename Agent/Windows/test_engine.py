@@ -30,7 +30,7 @@ class Native(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.source = self.root / "照片 空格 & %.png"
         Image.new("RGB", (64, 48), (68, 102, 136)).save(self.source)
         self.spec = dict(input=str(self.source), exports=["png", "jpg", "png16"])
