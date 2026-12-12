@@ -97,6 +97,8 @@ Image raster(const QImage &);
 QImage pixels(Image);
 QImage pixels(shared_ptr<const DeepImage>);
 QImage grayImage(Gray);
+bool isRaw(QString);
+Layer develop(QString, Fields, int, J &);
 Layer decode(QString);
 Layer imageLayer(QImage);
 void writeImage(QString, QImage, int quality = 94);
@@ -116,6 +118,7 @@ struct Job {
     }
     Layer &findLayer(string);
     void add(Layer);
+    void scale(Fields &);
     void apply(Fields &);
     void options(Fields &, Layer &);
     J describe() const;

@@ -20,6 +20,7 @@ jobs:
       - name: Build and stage
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           python Agent/Windows/setup.py
           cmake -S Agent/Windows -B build/native -G "Visual Studio 17 2022" -A x64
           cmake --build build/native --config Release --parallel 4
@@ -27,5 +28,6 @@ jobs:
       - name: Test staged engine
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install Pillow==11.3.0
           python Agent/Windows/test_engine.py "$env:RUNNER_TEMP/Compositor Agent/cli.py"

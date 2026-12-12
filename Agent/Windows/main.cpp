@@ -42,8 +42,18 @@ J execute(Fields f, int &step) {
     }
     Job job;
     auto &d = job.d;
+    int limit = f.has("_proxy") ? integer(f.take("_proxy"), "_proxy", 256, 4096) : 0;
+    if (limit)
+        check(formats.empty() && f.has("input"), "Use RAW input and no exports for proxy");
     if (f.has("input")) {
-        auto base = decode(qs(f.text("input")));
+        auto path = qs(f.text("input"));
+        bool raw = isRaw(path);
+        check(raw || !limit, "Proxy requires RAW");
+        auto base = raw ? develop(path, Fields(f.take("raw", J::object())), limit, job.extra) : decode(path);
+        if (limit)
+            job.warnings.push_back(job.extra.at("proxy").at("decode") == "full"
+                                       ? "Full decode fallback. Replay the saved recipe for final output."
+                                       : "Half-size draft only. Replay the saved recipe for final output.");
         base.name = "Base";
         d.width = base.raster->width;
         d.height = base.raster->height;
@@ -66,6 +76,7 @@ J execute(Fields f, int &step) {
     for (auto &row : steps) {
         step++;
         Fields args(row);
+        job.scale(args);
         job.apply(args);
         args.finish();
         validateDocument(d);

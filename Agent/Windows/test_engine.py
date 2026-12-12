@@ -79,6 +79,30 @@ class Native(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertFalse(list(self.root.glob(".compositor-*")))
 
+    def test_raw(self):
+        from fixture import dng
+        source = self.root / "灰 阶.dng"
+        dng(source)
+        before = digest(source)
+        spec = dict(input=str(source), preview=256, exports=["png16"], raw={"exposure": 0.25})
+        proxy = call("proxy", "-", self.output, recipe=spec)
+        self.assertEqual(proxy["proxy"], dict(original=[768, 1024], draft=[192, 256],
+                                             decoded=[384, 512], decode="half_size"))
+        self.assertFalse((self.output / "result-16.png").exists())
+        self.assertEqual(json.loads((self.output / "recipe.json").read_text("utf-8")), spec)
+        out = self.root / "replay"
+        full = call("run", self.output / "recipe.json", out)
+        self.assertEqual(full["layers"][0]["pixels"], [768, 1024])
+        self.assertEqual(full["layers"][0]["bits"], 16)
+        self.assertEqual((out / "result-16.png").read_bytes()[24], 16)
+        with Image.open(out / "result-16.png") as img:
+            self.assertGreater(img.getpixel((100, 900))[1], img.getpixel((100, 100))[1] + 50)
+        fallback = call("proxy", "-", self.root / "large", recipe=dict(spec, preview=800))
+        self.assertEqual(fallback["proxy"]["decode"], "full")
+        call("proxy", "-", self.root / "bad", recipe=dict(spec, steps=[dict(op="resize", width=4, height=4)]), fail=True)
+        self.assertEqual(digest(source), before)
+        print("LibRaw milliseconds (half/full)", proxy["rawDecodeMs"], full["rawDecodeMs"])
+
     def test_publish(self):
         recipe = self.root / "edit.json"
         recipe.write_text(json.dumps(self.spec), encoding="utf-8")

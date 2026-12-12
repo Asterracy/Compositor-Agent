@@ -99,7 +99,8 @@ void Job::apply(Fields &f) {
         l.name = f.text("name");
     } else if (op == "place") {
         auto path = qs(f.text("path"));
-        l = decode(path);
+        J metadata;
+        l = isRaw(path) ? develop(path, Fields(J::object()), 0, metadata) : decode(path);
         l.name = QFileInfo(path).fileName().toStdString();
     } else if (op == "shape") {
         int w = f.dim("width", d.width), h = f.dim("height", d.height);
