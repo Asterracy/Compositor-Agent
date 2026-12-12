@@ -112,6 +112,18 @@ def smoke(cli, tmp):
             assert report["proxy"]["original"] == [2048, 1536], report["proxy"]
         else:
             assert size==(2048,1536) and (target/"result.jpg").is_file()
+    # Keep output work comparable and alternate order after the first pair.
+    # Every measurement includes a new CLI and engine process.
+    for i, mode in enumerate(("preview","proxy","proxy","preview")):
+        target = tmp / f"review-{i}"
+        start = time.monotonic()
+        report = command(cli, mode, "-", target, recipe=spec)
+        elapsed = time.monotonic()-start
+        expected = [512,384] if mode == "proxy" else [2048,1536]
+        assert [report["width"],report["height"]] == expected
+        assert report["stats"]["sampleSize"] == [512,384]
+        assert (target/"preview.png").exists() and not list(target.glob("result*"))
+        print("Synthetic DNG repeated",mode,round(elapsed,3),"seconds",flush=True)
     assert hashlib.sha256(raw.read_bytes()).digest()==original
 
 
