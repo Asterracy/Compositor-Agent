@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum PhotoRange {
-    static let kinds = ["luminanceRange","saturationRange","lights","darks","midtones","linearGradient","radialGradient","combine","matte"]
+    static let kinds = ["luminanceRange","saturationRange","lights","darks","midtones","linearGradient","radialGradient","combine","matte","blemishes"]
     static let channels = ["luma","red","green","blue","saturation"]
 
     static func select(_ q:CPRange, _ image:PhotoBuffer) -> [Float] {
@@ -44,6 +44,12 @@ enum PhotoRange {
         var q = CPRange()
         var result:[Float]
         switch kind {
+        case "blemishes":
+            let radius = Int32(try f.number("radius",5,1...100))
+            let type = try f.option("type","both",["both","dark","light"])
+            let threshold = Float(try f.number("threshold",0.06,0.001...1))
+            result = [Float](repeating:0,count:image.count)
+            image.withFrame { cp_spots($0,&result,radius,threshold,type) }
         case "matte":
             let radius = Int(try f.number("refine",16,1...128))
             guard radius<=128 else { throw Problem("Matting radius exceeds 128") }

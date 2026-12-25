@@ -175,6 +175,41 @@ static void optics() {
     near(sample(out.frame,1,0).g,1);
 }
 
+static void retouch() {
+    Image input(21,19),low(21,19),out(21,19);
+    std::vector<float> map(21*19);
+    for(int j=0;j<19;j++) for(int i=0;i<21;i++) {
+        input.set(i,j,{i*.07f-.25f,.2f,j*.11f});
+        low.set(i,j,grey(.4f));
+    }
+    cp_frequency(input.frame,low.frame,low.frame,1,1,0);
+    cp_composite(low.frame,input.frame,nullptr,1,7);
+    for(int j=0;j<19;j++) for(int i=0;i<21;i++) {
+        auto v=sample(low.frame,i,j);
+        near(v.r,i*.07f-.25f); near(v.g,.2f); near(v.b,j*.11f);
+    }
+    float path[]={1.5f,3.5f,18.5f,3.5f,1.5f,3.5f};
+    cp_stroke(map.data(),21,19,path,3,2,.5f,1);
+    cp_dodge(low.frame,map.data(),0,0);
+    near(sample(low.frame,10,3).g,.4f); near(sample(low.frame,10,8).g,.2f);
+    cp_dodge(input.frame,map.data(),0,1);
+    near(sample(input.frame,10,3).g,.75f); near(sample(input.frame,10,8).g,.5f);
+    for(int j=0;j<19;j++) for(int i=0;i<21;i++)
+        input.set(i,j,grey(abs(i-10)<=1 && abs(j-9)<=1 ? .05f : .3f));
+    cp_spots(input.frame,map.data(),2,.1f,1);
+    near(map[9*21+10],1); near(map[0],0);
+    for(int j=8;j<11;j++) for(int i=9;i<12;i++) map[j*21+i]=1;
+    CPRepair q{}; q.radius=2; q.search=8; q.passes=3; q.heal=1;
+    std::copy(input.data.begin(),input.data.end(),out.data.begin());
+    assert(cp_repair(input.frame,input.frame,out.frame,map.data(),q));
+    for(int j=0;j<19;j++) for(int i=0;i<21;i++) near(sample(out.frame,i,j).g,.3f);
+    q.layer=1; q.sampled=1; q.clone=1; q.heal=0; q.dx=2;
+    assert(cp_repair(input.frame,low.frame,out.frame,map.data(),q));
+    near(out.data[3],0); near(sample(out.frame,10,9).r,.59f);
+    q.dx=30;
+    assert(!cp_repair(input.frame,low.frame,out.frame,map.data(),q));
+}
+
 int main() {
     masks();
     grading();
@@ -183,5 +218,6 @@ int main() {
     matte();
     denoise();
     optics();
+    retouch();
     std::puts("Photo kernels passed");
 }

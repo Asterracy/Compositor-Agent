@@ -143,7 +143,8 @@ final class PhotoJob {
             for (i,r) in regions.enumerated() {
                 try await png(PhotoBuffer(current.region(r)).sRGBPreview(),directory.appendingPathComponent("region-\(i).png"))
             }
-            info["outputChecks"] = try await export(current,formats,quality,directory)
+            let checks = try await export(current,formats,quality,directory)
+            info["outputChecks"] = checks
         }
         info["warnings"] = job.warnings
         return info

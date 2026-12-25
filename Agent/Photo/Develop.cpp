@@ -61,6 +61,8 @@ void cp_composite(CPImage base,CPImage top,const float *mask,float opacity,int32
         if(mode==4) c=f+b;
         if(mode==5) c=b+grey(f.y()-b.y());
         if(mode==6) c=f+grey(b.y()-f.y());
+        if(mode==7) c=b+(f-grey(.5f))*2;
+        if(mode==8) c=b*std::exp2(std::clamp((f.y()-.5f)*4,-12.f,12.f));
         RGB result=b*(ab*(1-af))+f*(af*(1-ab))+c*(ab*af);
         p[0]=result.r; p[1]=result.g; p[2]=result.b; p[3]=af+ab*(1-af);
     }

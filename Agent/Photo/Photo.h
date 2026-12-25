@@ -65,6 +65,16 @@ int32_t cp_calibrate(CPImage src, const float *points, int32_t n, float radius, 
 int32_t cp_profile(const uint8_t *bytes, size_t length, float kelvin, int32_t matrixOnly, float *matrix);
 int32_t cp_relative(const float *base, const float *profile, float *adjustment);
 
+void cp_frequency(CPImage work, CPImage low, CPImage smooth, int32_t mode, float detail, float soften);
+void cp_stroke(float *map, int32_t w, int32_t h, const float *points, int32_t n, float radius, float hardness, float ev);
+void cp_dodge(CPImage image, const float *map, float ev, int32_t mapOnly);
+void cp_spots(CPImage src, float *mask, int32_t radius, float threshold, int32_t type);
+typedef struct {
+    int32_t radius, search, passes, layer, heal, sampled, clone, dx, dy;
+    uint32_t seed;
+} CPRepair;
+int32_t cp_repair(CPImage target, CPImage source, CPImage out, const float *mask, CPRepair config);
+
 #ifdef __cplusplus
 }
 #endif

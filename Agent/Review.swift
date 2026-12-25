@@ -24,6 +24,7 @@ extension DocumentJob {
             for key in ["feather","refine","shift"] {
                 try scaleField(key,scale,key=="refine" && r["kind"] as? String == "matte" ? 1 : nil,in:&r)
             }
+            if r["kind"] as? String == "blemishes" { try scaleField("radius",scale,1,in:&r) }
             if r["points"] != nil {
                 r["points"] = try Fields(r).points("points").map { [$0.x*x,$0.y*y] }
             }
@@ -41,6 +42,27 @@ extension DocumentJob {
             try coords("from",in:&row)
             try scaleField("radius",scale,0.1,in:&row)
         case let kind where PhotoBuffer.grades.contains(kind): break
+        case "dodgeBurn":
+            if let strokes = row["strokes"] as? [Object] {
+                row["strokes"] = try strokes.map { stroke in
+                    var s = stroke
+                    s["points"] = try Fields(stroke).points("points").map { [$0.x*x,$0.y*y] }
+                    s["diameter"] = s["diameter"] ?? 40
+                    try scaleField("diameter",scale,2,in:&s)
+                    return s
+                }
+            }
+        case "repair":
+            try coords("offset",in:&row)
+            if row["method"] as? String != "clone" {
+                row["search"] = row["search"] ?? 192
+                row["radius"] = row["radius"] ?? 3
+            }
+            try scaleField("search",scale,2,in:&row)
+            try scaleField("radius",scale,1,in:&row)
+        case "frequency":
+            row["radius"] = row["radius"] ?? 6
+            try scaleField("radius",scale,0.1,in:&row)
         case "extract":
             try scaleField("radius",scale,1,in:&row)
         case "smartObject":

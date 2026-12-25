@@ -28,6 +28,8 @@ extension PhotoBuffer {
         case let grade where Self.grades.contains(grade):
             try self.grade(op,f)
         case "exposure","camera": try develop(op,f)
+        case "frequency": try frequency(f)
+        case "dodgeBurn": try dodge(f)
         case "stamp": break
         case "superResolution":
             let amount = Float(try f.number("strength",0.6,0...1))
@@ -119,13 +121,15 @@ extension PhotoJob {
         let opacity = Float(try f.number("opacity",1,0...1))
         let placing = op == "place" || (op == "smartObject" && f.has("path"))
         let blend = try f.option("blend",placing ? "Normal" : "Filter",
-                                ["Filter","Normal","Multiply","Screen","Add","Luminosity","Color"])
+                                ["Filter","Normal","Multiply","Screen","Add","Luminosity","Color","LinearLight","DodgeBurn"])
         let spec = f.has("mask") ? try f.child("mask") : nil
         let gate = f.has("blendIf") ? try f.child("blendIf") : nil
         let needsBase = op == "mix" || opacity<1 || blend != 0 || spec != nil || gate != nil
         let result:PhotoBuffer
         var diagnostics:Object?
-        if op=="lensProfile" {
+        if op=="repair" {
+            result = try await repair(input,from:other,f,name)
+        } else if op=="lensProfile" {
             let corrected = try lens(f,input)
             result = corrected.0
             diagnostics = corrected.1
@@ -173,7 +177,7 @@ extension PhotoJob {
                 if let mask = levels { cp_combine(&selection,mask,input.count,1) }
                 levels = selection
             }
-            if let levels { try await saveMask(levels,name,input) }
+            if let levels, op != "repair" { try await saveMask(levels,name,input) }
             input.withFrame { base in result.withFrame { top in
                 if let levels { cp_composite(base,top,levels,opacity,blend) }
                 else { cp_composite(base,top,nil,opacity,blend) }

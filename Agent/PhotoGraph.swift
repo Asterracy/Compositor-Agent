@@ -65,7 +65,10 @@ struct PhotoGraph {
             let f = Fields(item)
             let id = try f.take("id","node-\(i+1)")
             let input = try f.take("inputNode",last)
-            let other:String? = item["op"] as? String == "mix" ? try f.take("with") : nil
+            let other:String?
+            if item["op"] as? String == "mix" { other = try f.take("with") }
+            else if item["op"] as? String == "repair",f.has("sampleNode") { other = try f.take("sampleNode") }
+            else { other = nil }
             let enabled = try f.take("enabled",true)
             guard let op = item["op"] as? String, !op.isEmpty else { throw Problem("Missing photo op") }
             for ref in [input, other].compactMap({ $0 }) {
@@ -228,7 +231,7 @@ extension PhotoJob {
             let last = nodes.count-1
             nodes[last]["id"] = step.id
             nodes[last]["inputNode"] = step.input
-            nodes[last]["with"] = step.other
+            nodes[last][step.item["op"] as? String == "repair" ? "sampleNode" : "with"] = step.other
             if cacheable && step.enabled { try cache.put(output,key:key) }
             if remaining[step.id,default:0]>0 { frames[step.id] = output }
             let held = frames.values.reduce(0) { $0+$1.count }

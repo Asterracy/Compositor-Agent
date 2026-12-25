@@ -207,7 +207,8 @@
     "linearGradient": "Mac. start and end [x,y], black to white. radialGradient uses center, radii [rx,ry], inner 0..1, clockwise rotation degrees. White center.",
     "combine": "Mac. mode intersect (default), union or subtract. masks holds 2..32 child masks. Up to 8 levels. Each child supports invert.",
     "portrait": "Mac. part person/background/hair/faceSkin/bodySkin/clothing/eyes/iris/pupils/sclera/lips/teeth/brows/nose/bridge/forehead/eyeSockets. Optional index (-1 all), expected face count, refine 0..128, feather 0..100. Vision + landmarks + appearance estimates. Optional model:{path} for MediaPipe Selfie Multiclass v1 hair, faceSkin, bodySkin, clothing, accessories or background. Inspect faceChecks and masks.",
-    "matte": "Mac. Nested mask, refine radius 1..128 and strength 0..1. Resolve partially covered pixels using foreground and background samples."
+    "matte": "Mac. Nested mask, refine radius 1..128 and strength 0..1. Resolve partially covered pixels using foreground and background samples.",
+    "blemishes": "Mac. Estimate compact outliers with type dark/light/both, radius 1..100 and normalized threshold 0.001..1. Intersect with skin and check before repair."
   },
   "mac": {
     "masks": [
@@ -220,7 +221,8 @@
       "radialGradient",
       "combine",
       "portrait",
-      "matte"
+      "matte",
+      "blemishes"
     ],
     "operations": [
       "colorCurves",
@@ -266,7 +268,10 @@
         "superResolution",
         "lensProfile",
         "cameraProfile",
-        "calibrate"
+        "calibrate",
+        "frequency",
+        "dodgeBurn",
+        "repair"
       ],
       "output": [
         "sRGB",
@@ -309,6 +314,9 @@
     "superResolution": "Twofold non-generative, edge-directed reconstruction with per-footprint consistency. strength 0..1. Full resolution only.",
     "lensProfile": "Nikon Z Lensfun table or database:{path} matching NikonZ.json. lens, focal mm, aperture default to EXIF. distance in metres defaults to 1000. Optional cropFactor, zoom 0.5..2 and distortion, vignetting, tca booleans. Disable Apple lens correction to avoid double application.",
     "cameraProfile": "Apply a linear P3 matrix, optionally matrix2 and illuminants:[2856,6504], interpolated by reciprocal kelvin. Or path to a DCP with ColorMatrix1/2 relative to baseMatrix (XYZ to camera), baseProfile:{path} or the source DNG. kelvin defaults to RAW temperature or 6504. Explicit matrixOnly:true required for extra DCP transforms.",
-    "calibrate": "Supply samples:[{at:[x,y],sRGB:[r,g,b]}] with normalized targets, or corners:[TL,TR,BR,BL] of a 6x4 Classic chart in a flat view. radius 0..256 and regularization 0..1. Use nodes[].profile.matrix for later pictures."
+    "calibrate": "Supply samples:[{at:[x,y],sRGB:[r,g,b]}] with normalized targets, or corners:[TL,TR,BR,BL] of a 6x4 Classic chart in a flat view. radius 0..256 and regularization 0..1. Use nodes[].profile.matrix for later pictures.",
+    "frequency": "low or high mode, radius 0.1..250. Combine low with high from the same parent using mix blend LinearLight. Default mode retouch allows independent soften 0..1, detail 0..3.",
+    "dodgeBurn": "exposure -5..5 and/or strokes:[{points,exposure,diameter,hardness}]. mapOnly:true emits a neutral 0.5 map for mix blend DodgeBurn.",
+    "repair": "region:mask. method heal (default), patch or clone. clone uses offset:[dx,dy] to source. Others use radius 1..16, search 2..30000, passes 1..6 and UInt32 seed. Optional sampleNode references a matching grid. layerOnly:true produces a transparent repair for Normal blend."
   }
 }

@@ -126,6 +126,21 @@ class PhotoTests(unittest.TestCase):
     def test_calibration_failure(self):
         self.render([dict(op="calibrate",samples=[dict(at=[20,20],sRGB=[.1,.1,.1])]*4)],photo={},fail=True)
 
+    def test_frequency(self):
+        steps = [dict(op="frequency",id="low",mode="low"),dict(op="frequency",mode="high",id="hi",inputNode="source"),
+                 dict(op="mix",inputNode="low",blend="LinearLight",**{"with":"hi"})]
+        self.render(steps,photo={})
+        self.assertLessEqual(np.abs(self.pixels()[:,:,0]-np.arange(256)).max(),2)
+
+    def test_repair_layer(self):
+        r = dict(op="repair",region=dict(kind="rect",x=40,y=40,width=16,height=12),
+                 method="clone",offset=[50,0],layerOnly=True)
+        self.render([r],photo={})
+        with Image.open(self.out/"result.png") as image:
+            rgba=np.array(image.convert("RGBA"))
+            self.assertEqual(rgba[0,0,3],0)
+            self.assertAlmostEqual(float(rgba[45,44,0]),94,delta=2)
+
     def test_graph(self):
         steps = [dict(id="left",op="exposure",exposure=1),
                  dict(id="right",op="exposure",inputNode="source",exposure=-1),
