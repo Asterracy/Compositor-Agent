@@ -1,0 +1,21 @@
+{
+  "input": "original.NEF",
+  "raw": {"boost": 0, "aiDenoise": {"domain": "auto", "amount": 0.6, "texture": 0.9, "color": 0.55}},
+  "photo": {
+    "output": "displayP3", "proof": "sRGB",
+    "history": [{"node": "grade", "changes": {"temperature": -3}}], "version": 0
+  },
+  "steps": [
+    {"id": "grade", "op": "camera", "highlights": -8, "shadows": 6, "vibrance": 4},
+    {"id": "lift", "op": "exposure", "exposure": 0.35,
+     "mask": {"kind": "luminanceRange", "range": [0.15,0.55], "smoothness": 0.12},
+     "blendIf": {"underlying": [0.03,0.11,0.55,0.8]}},
+    {"id": "color", "op": "smartObject", "steps": [
+      {"op": "logWheels", "shadows": [-0.03,0,0.05], "highlights": [0.04,0,-0.03]},
+      {"op": "colorCurves", "lumaVsSat": [[0,0.68],[0.42,1],[0.92,0.85],[1,0.65]]}
+    ]},
+    {"id": "display", "op": "toneMap", "knee": 0.68}
+  ],
+  "masks": ["lift"], "before": true, "scopes": ["parade", "gamut", "waveform"],
+  "exports": ["tiff16"]
+}

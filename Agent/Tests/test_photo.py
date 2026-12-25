@@ -391,6 +391,45 @@ class PhotoTests(unittest.TestCase):
         self.render([dict(op="film")],photo=dict(lutSize=17),fail=True)
         self.render([dict(op="camera",mask=dict(kind="lights"))],photo=dict(lutSize=17),fail=True)
 
+    def test_examples(self):
+        examples = Path(__file__).resolve().parents[2]/"examples"/"mac"
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Windows"))
+        from fixture import dng
+        dng(self.root/"original.dng",512,384,orientation=1)
+        tiles = np.random.default_rng(84).integers(35,126,(144,256,3),dtype=np.uint8)
+        for name in ("portrait","base","short","long"):
+            factor = {"short":0.5,"long":2}.get(name,1)
+            Image.fromarray((tiles*factor).astype(np.uint8)).save(self.root/(name+".tif"))
+        for i in (1,2,3):
+            Image.fromarray(tiles).save(self.root/f"reference-{i}.jpg")
+        args = [sys.executable,"-I",cli] if cli.suffix == ".py" else [cli]
+        for sample in sorted(examples.glob("*.json")):
+            with self.subTest(name=sample.stem):
+                path = self.root/sample.name
+                path.write_text(sample.read_text().replace("original.NEF","original.dng"))
+                out = self.root/sample.stem
+                batch = sample.stem=="series"
+                command = ["batch",path,out,self.source,self.root/"base.tif"] if batch else ["run",path,out]
+                proc = subprocess.run([*args,*command],capture_output=True,encoding="utf-8",timeout=180)
+                self.assertEqual(proc.returncode,0,(proc.stdout[-1800:],proc.stderr[-600:]))
+                if batch:
+                    self.assertTrue((out/"consistency.json").is_file())
+                    self.assertTrue((out/"compare.png").is_file())
+                    out = out/"001"
+                report = json.loads((out/"report.json").read_text())
+                self.assertEqual(report["photo"]["bits"],32)
+                self.assertTrue(report["outputChecks"])
+                if sample.stem=="studio":
+                    self.assertEqual(len(list(out.glob("scope-*"))),6)
+                    self.assertTrue((out/"proof.png").is_file())
+                    with Image.open(out/"preview.png") as result:
+                        self.assertGreater(np.asarray(result.convert("RGB")).std(),15)
+                if sample.stem=="negative":
+                    self.assertTrue((out/"selection-0.png").is_file())
+                    draft = self.root/"negative-proxy"
+                    subprocess.run([*args,"proxy",path,draft],check=True,capture_output=True,timeout=180)
+                    self.assertEqual(json.loads((draft/"recipe.json").read_text())["photo"]["version"],0)
+
     def test_bad_grade(self):
         for item in [dict(op="channelMixer",matrix=[[1]]),
                      dict(op="colorCurves",hueVsHue=[[0,2],[360,3]]),

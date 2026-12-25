@@ -52,8 +52,14 @@ def inspect_document(path: str, layers_only: bool=False) -> dict:
     return invoke("layers" if layers_only else "inspect",local(path))
 
 @mcp.tool(structured_output=False)
-def edit_document(recipe: dict[str,Any], output: str, mode: Literal["preview","run","proxy","variants","proxy-variants"]="preview"):
-    """Use relative project paths. Write to a new folder and return a preview or comparison. Use recipe_reference for valid JSON."""
+def edit_document(recipe: dict[str,Any], output: str,
+                  mode: Literal["preview","run","proxy","variants","proxy-variants","batch","proxy-batch"]="preview",
+                  inputs: list[str] | None=None):
+    """Write a fresh folder under the project. Use relative paths. For batch modes supply inputs and omit recipe.input."""
+    batch = mode in ("batch","proxy-batch")
+    if (batch and not inputs) or (not batch and inputs is not None):
+        raise ValueError("Supply a nonempty inputs list for batch modes only")
+    files = [local(path) for path in (inputs or [])]
     if "input" in recipe:
         recipe["input"] = local(recipe["input"])
     def resolve_paths(value):
@@ -70,9 +76,9 @@ def edit_document(recipe: dict[str,Any], output: str, mode: Literal["preview","r
     dest = local(output)
     if (root/output).is_symlink():
         raise ValueError("Output must be a new directory")
-    answer = invoke(mode,"-",dest,recipe=recipe)
+    answer = invoke(mode,"-",dest,*files,recipe=recipe)
     resources = [json.dumps(answer,ensure_ascii=False)]
-    image = Path(dest)/("compare.png" if mode.endswith("variants") else "preview.png")
+    image = Path(dest)/("compare.png" if batch or mode.endswith("variants") else "preview.png")
     if image.is_file() and image.stat().st_size <= 4_000_000:
         resources.append(Image(path=image))
     return resources

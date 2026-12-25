@@ -1,0 +1,9 @@
+{
+  "input": "base.tif",
+  "photo": {"output": "displayP3"},
+  "steps": [
+    {"id": "radiance", "op": "hdrMerge", "alignment": "similarity", "deghost": 0.7,
+     "frames": [{"path": "short.tif", "ev": -2}, {"path": "long.tif", "ev": 2}]}
+  ],
+  "scopes": ["waveform", "falseColor"], "exports": ["exr"]
+}
