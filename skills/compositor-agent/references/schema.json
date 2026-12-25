@@ -205,7 +205,9 @@
     "luminanceRange": "Mac. range [low,high] in 0..1 display-encoded P3 luma, smoothness 0..1 outside each endpoint, default 0.1. saturationRange uses HSV saturation.",
     "lights": "Mac. lights, darks or midtones, level 1..5. Larger levels narrow the selection.",
     "linearGradient": "Mac. start and end [x,y], black to white. radialGradient uses center, radii [rx,ry], inner 0..1, clockwise rotation degrees. White center.",
-    "combine": "Mac. mode intersect (default), union or subtract. masks holds 2..32 child masks. Up to 8 levels. Each child supports invert."
+    "combine": "Mac. mode intersect (default), union or subtract. masks holds 2..32 child masks. Up to 8 levels. Each child supports invert.",
+    "portrait": "Mac. part person/background/hair/faceSkin/bodySkin/clothing/eyes/iris/pupils/sclera/lips/teeth/brows/nose/bridge/forehead/eyeSockets. Optional index (-1 all), expected face count, refine 0..128, feather 0..100. Vision + landmarks + appearance estimates. Optional model:{path} for MediaPipe Selfie Multiclass v1 hair, faceSkin, bodySkin, clothing, accessories or background. Inspect faceChecks and masks.",
+    "matte": "Mac. Nested mask, refine radius 1..128 and strength 0..1. Resolve partially covered pixels using foreground and background samples."
   },
   "mac": {
     "masks": [
@@ -216,7 +218,9 @@
       "midtones",
       "linearGradient",
       "radialGradient",
-      "combine"
+      "combine",
+      "portrait",
+      "matte"
     ],
     "operations": [
       "colorCurves",
@@ -256,7 +260,8 @@
         "resize",
         "place",
         "smartObject",
-        "mix"
+        "mix",
+        "extract"
       ],
       "output": [
         "sRGB",
@@ -293,6 +298,7 @@
     "graph": "Optional unique id per step (defaults node-1, node-2, ...), inputNode (earlier id or source), enabled bool. mix requires with: earlier id. photo.outputNode defaults to last. Each node keeps its own mask, blend and opacity.",
     "smartObject": "Step with steps:[filters], optional path to a linked image with raw controls and x,y,w,h. Without a path filters its input. Up to six levels including the enclosing filter. Use preview for placed photos.",
     "history": "photo.history:[{node:id,changes:{...}}] applies ordered merge patches. Null removes a control. node:source can patch raw. photo.version selects how many patches to apply. Original settings remain in the recipe.",
-    "cache": "photo.cacheMB 0..4096, default 0. Write a bounded photo.cache inside this output. To reuse trusted local buffers set photo.cacheFrom:{path} to a cache from the same engine. Input file contents, settings and parent changes invalidate descendants. Runs requesting mask files recompute nodes."
+    "cache": "photo.cacheMB 0..4096, default 0. Write a bounded photo.cache inside this output. To reuse trusted local buffers set photo.cacheFrom:{path} to a cache from the same engine. Input file contents, settings and parent changes invalidate descendants. Runs requesting mask files recompute nodes.",
+    "extract": "Use mask to cut a transparent foreground. decontaminate 0..1, radius 1..128. Replaces alpha by alpha times mask. This cutout op takes no extra blend controls."
   }
 }

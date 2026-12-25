@@ -113,10 +113,23 @@ static void develop() {
     assert(cp_finite(f.frame)==0);
 }
 
+static void matte() {
+    Image f(7,1);
+    float a[]={0,0,0,.5f,1,1,1};
+    for(int i=0;i<4;i++) f.set(i,0,grey(0));
+    f.set(3,0,grey(.75f));
+    cp_matte(f.frame,a,2,1);
+    near(a[3],.75f,.001f);
+    cp_extract(f.frame,a,2,1);
+    near(f.data[3],0);
+    near(sample(f.frame,3,0).r,1,.001f);
+}
+
 int main() {
     masks();
     grading();
     scopes();
     develop();
+    matte();
     std::puts("Photo kernels passed");
 }

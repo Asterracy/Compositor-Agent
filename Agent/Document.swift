@@ -162,7 +162,7 @@ final class DocumentJob {
             return try GuidedMatte.image(levels,width:w,height:h)
         }
         switch kind {
-        case "colorRange","subject","face","skin","sky","person","wand","object":
+        case "colorRange","subject","face","skin","sky","person","wand","object","portrait":
             let source: CGImage
             if let image { source = image }
             else if layer.adjustment != nil {
@@ -171,7 +171,9 @@ final class DocumentJob {
                 base.manifest.layers[i].isVisible = false
                 source = try await ImageExporter.shared.render(base).image
             } else { throw Problem("subject mask requires a pixel or adjustment layer") }
-            if kind == "colorRange" {
+            if kind == "portrait" {
+                result = try await Portrait.make(source,fields:f,job:self)
+            } else if kind == "colorRange" {
                 result = try colorMask(source,f)
             } else if kind == "subject" {
                 var settings = FilterSettings()

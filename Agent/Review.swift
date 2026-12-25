@@ -21,11 +21,14 @@ extension DocumentJob {
             var r = input
             for key in ["x","width"] { try scaleField(key,x,key=="width" ? 1 : nil,in:&r) }
             for key in ["y","height"] { try scaleField(key,y,key=="height" ? 1 : nil,in:&r) }
-            for key in ["feather","refine","shift"] { try scaleField(key,scale,nil,in:&r) }
+            for key in ["feather","refine","shift"] {
+                try scaleField(key,scale,key=="refine" && r["kind"] as? String == "matte" ? 1 : nil,in:&r)
+            }
             if r["points"] != nil {
                 r["points"] = try Fields(r).points("points").map { [$0.x*x,$0.y*y] }
             }
             for key in ["at","start","end","center","radii"] { try coords(key,in:&r) }
+            if let child = r["mask"] as? Object { r["mask"] = try region(child) }
             if let masks = r["masks"] as? [Object] { r["masks"] = try masks.map(region) }
             return r
         }
@@ -38,6 +41,8 @@ extension DocumentJob {
             try coords("from",in:&row)
             try scaleField("radius",scale,0.1,in:&row)
         case let kind where PhotoBuffer.grades.contains(kind): break
+        case "extract":
+            try scaleField("radius",scale,1,in:&row)
         case "smartObject":
             guard row["path"] == nil, let steps = row["steps"] as? [Object] else { throw Problem("Use preview for placed objects") }
             row["steps"] = try steps.map(scaled)

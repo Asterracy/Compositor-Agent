@@ -101,6 +101,16 @@ extension PhotoJob {
         let f = Fields(item)
         let op:String = try f.take("op")
         let name = try f.take("name","\(index)-\(op)")
+        if op=="extract" {
+            let matte = try await mask(f.child("mask"),input)
+            let radius = Int32(try f.number("radius",16,1...128))
+            let amount = Float(try f.number("decontaminate",0,0...1))
+            try f.finish()
+            try await saveMask(matte,name,input)
+            input.withFrame { cp_extract($0,matte,radius,amount) }
+            nodes.append(["name":name,"op":op,"bits":32,"width":input.w,"height":input.h])
+            return try input.checked()
+        }
         let opacity = Float(try f.number("opacity",1,0...1))
         let placing = op == "place" || (op == "smartObject" && f.has("path"))
         let blend = try f.option("blend",placing ? "Normal" : "Filter",

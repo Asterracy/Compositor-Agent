@@ -136,6 +136,20 @@ class PhotoTests(unittest.TestCase):
         self.assertAlmostEqual(image[0,110,0],110,delta=2)
         self.assertGreater(image[40,110,0],195)
 
+    def test_matte(self):
+        seed = dict(kind="linearGradient",start=[50,0],end=[200,0])
+        step = dict(op="extract",name="cut",mask=dict(kind="matte",mask=seed,refine=4),decontaminate=.2)
+        self.render([step],photo={},masks=["cut"])
+        with Image.open(self.out/"result.png") as image:
+            alpha = np.array(image.convert("RGBA"))[:,:,3]
+            self.assertEqual(alpha[0,0],0)
+            self.assertEqual(alpha[0,-1],255)
+            self.assertAlmostEqual(alpha[0,125],128,delta=4)
+
+    def test_bad_portrait(self):
+        mask = dict(kind="portrait",part="hair",model=dict(path=str(self.source)))
+        self.render([dict(op="extract",mask=mask)],photo={},fail=True)
+
     def test_grading(self):
         self.render([dict(op="colorCurves",satVsLuma=[[0,1],[1,0]],lumaVsSat=[[0,.5],[1,1]]),
                      dict(op="channelMixer",matrix=[[0,0,0],[0,1,0],[0,0,1]])])

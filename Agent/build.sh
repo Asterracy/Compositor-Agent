@@ -18,7 +18,7 @@ done
 for file in Agent/Photo/*.cpp; do
  clang++ -std=c++17 -Oz -mmacosx-version-min=26.0 -c "$file" -o "$tmp/$(basename "$file").o"
 done
-swiftc "${flags[@]}" -lc++ -Osize -whole-module-optimization -num-threads 6 @"$tmp/list" "$tmp"/*.o -Xlinker -dead_strip -o "$tmp/engine"
+swiftc "${flags[@]}" -lc++ -framework Accelerate -Osize -whole-module-optimization -num-threads 6 @"$tmp/list" "$tmp"/*.o -Xlinker -dead_strip -o "$tmp/engine"
 mkdir -p bin
 cp Compositor/Resources/*.bin bin/
 mv "$tmp/engine" bin/engine
