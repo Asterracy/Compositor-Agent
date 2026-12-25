@@ -136,6 +136,27 @@ struct PhotoReview {
         return flags.sorted()
     }
 
+    // ColorSync may re-encode a built-in profile (notably Adobe RGB).
+    // Compare the decoded color transforms, without trusting profile names.
+    static func profileError(_ expected:CGColorSpace,_ decoded:CGColorSpace) -> Double? {
+        let axis:[CGFloat] = [0,0.04,0.18,0.5,0.8,1]
+        func convert(_ v:[CGFloat],_ space:CGColorSpace) -> [CGFloat]? {
+            guard let color = CGColor(colorSpace:space,components:v) else { return nil }
+            return color.converted(to:PhotoBuffer.space,intent:.relativeColorimetric,options:nil)?.components
+        }
+        var error:CGFloat = 0
+        for r in axis { for g in axis { for b in axis {
+            let rgb = [r,g,b,1]
+            guard let a = convert(rgb,expected), let z = convert(rgb,decoded), a.count>=3, z.count>=3 else { return nil }
+            for i in 0..<3 {
+                let delta = abs(a[i]-z[i])
+                guard delta.isFinite else { return nil }
+                error = max(error,delta)
+            }
+        } } }
+        return Double(error)
+    }
+
     static func inspect(_ data:Data, width:Int, height:Int, format:String, expected:PhotoSpace? = nil) throws -> Object {
         guard let source = CGImageSourceCreateWithData(data as CFData,nil),
               let image = CGImageSourceCreateImageAtIndex(source,0,nil), image.width == width, image.height == height,
@@ -161,7 +182,11 @@ struct PhotoReview {
         if let expected {
             report["expectedProfile"] = expected.name
             var verified = tag.matches==1 || (tag.status==2 && expected.name=="sRGB")
-            if tag.status==1, let color = image.colorSpace, CFEqual(color,expected.space) { verified=true }
+            if tag.status==1 && !verified, let color=image.colorSpace,
+               let delta = profileError(expected.space,color) {
+                report["maxProfileError"] = delta
+                verified = delta<0.002
+            }
             report["profileMatches"] = verified
         }
         return report

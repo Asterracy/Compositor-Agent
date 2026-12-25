@@ -103,6 +103,9 @@ class PhotoTests(unittest.TestCase):
 
     def test_profiles(self):
         path=self.root/"profile.icc"
+        self.render([],photo=dict(output="displayP3"),exports=["tiff16"])
+        with Image.open(self.out/"result-16.tiff") as image:
+            path.write_bytes(image.info["icc_profile"])
         for target in ["proPhoto","adobeRGB","customICC","sRGB"]:
             with self.subTest(target=target):
                 self.out=self.root/target
@@ -111,9 +114,6 @@ class PhotoTests(unittest.TestCase):
                 for check in report["outputChecks"].values():
                     self.assertTrue(check["profileMatches"],check)
                     self.assertTrue(check["depthMatches"],check)
-                if target=="adobeRGB":
-                    with Image.open(self.out/"result-16.tiff") as image:
-                        path.write_bytes(image.info["icc_profile"])
 
     def test_linear_blend(self):
         info = self.render([dict(op="exposure",exposure=1,opacity=.5)],photo={},
