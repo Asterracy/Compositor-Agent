@@ -95,18 +95,47 @@ extension PhotoJob {
         }
     }
 
-    func filter(_ item:Object, _ input:PhotoBuffer, _ index:Int) async throws -> PhotoBuffer {
+    func filter(_ item:Object, _ input:PhotoBuffer, _ index:Int, other:PhotoBuffer? = nil,
+                depth:Int = 0) async throws -> PhotoBuffer {
+        guard depth<6 else { throw Problem("Too many nested smart filters") }
         let f = Fields(item)
         let op:String = try f.take("op")
         let name = try f.take("name","\(index)-\(op)")
         let opacity = Float(try f.number("opacity",1,0...1))
-        let blend = try f.option("blend",op == "place" ? "Normal" : "Filter",
+        let placing = op == "place" || (op == "smartObject" && f.has("path"))
+        let blend = try f.option("blend",placing ? "Normal" : "Filter",
                                 ["Filter","Normal","Multiply","Screen","Add","Luminosity","Color"])
         let spec = f.has("mask") ? try f.child("mask") : nil
         let gate = f.has("blendIf") ? try f.child("blendIf") : nil
-        let needsBase = opacity<1 || blend != 0 || spec != nil || gate != nil
-        let work = needsBase && op != "place" ? try input.copy() : input
-        let result = try work.apply(op,f)
+        let needsBase = op == "mix" || opacity<1 || blend != 0 || spec != nil || gate != nil
+        let result:PhotoBuffer
+        if op=="mix" {
+            guard let other, other.w==input.w, other.h==input.h else { throw Problem("Mix requires two matching inputs") }
+            result = other
+        } else if op=="smartObject" {
+            var nested:PhotoBuffer
+            if placing {
+                let path:String = try f.take("path")
+                let raw = f.has("raw") ? try f.child("raw") : nil
+                nested = try PhotoBuffer.load(URL(fileURLWithPath:path),raw:raw)
+            } else { nested = needsBase ? try input.copy() : input }
+            let children = try f.objects("steps",0...128)
+            for (i,child) in children.enumerated() {
+                let entry = Fields(child)
+                if try !entry.take("enabled",true) { continue }
+                nested = try await filter(entry.rest,nested,i,depth:depth+1)
+            }
+            if placing {
+                let x = try f.number("x",0), y = try f.number("y",0)
+                let w = try f.number("w",Double(nested.w),1...300000)
+                let h = try f.number("h",Double(nested.h),1...300000)
+                result = try PhotoBuffer(input.w,input.h)
+                result.bitmap.draw(try nested.image(),in:CGRect(x:x,y:Double(input.h)-y-h,width:w,height:h))
+            } else { result = nested }
+        } else {
+            let work = needsBase && !placing ? try input.copy() : input
+            result = try work.apply(op,f)
+        }
         try f.finish()
         if needsBase {
             guard result.w==input.w,result.h==input.h else { throw Problem("Cannot blend across different grids") }

@@ -143,8 +143,8 @@ extension DocumentJob {
               regions.count <= 32 else { throw Problem("Expected up to 256 step objects and 32 regions") }
         if f.has("photo") {
             let photo = try PhotoJob(job:job,options:f.child("photo"),review:review,
-                                     dir:mode == "run" ? dir : nil,side:side,masks:masks)
-            return try await photo.run(f,steps:steps,formats:formats,quality:quality,regions:regions,
+                                     dir:mode == "run" ? dir : nil,side:side,masks:masks,source:f,steps:steps)
+            return try await photo.run(f,formats:formats,quality:quality,regions:regions,
                                        sources:sources,compare:compare,assess:assess)
         }
         try await job.open(f)

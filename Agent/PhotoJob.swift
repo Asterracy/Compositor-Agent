@@ -16,8 +16,13 @@ final class PhotoJob {
     var selections = [Object]()
     var info:Object = [:]
     var sourceURL:URL?
+    let cache:PhotoCache
+    let graph:PhotoGraph
 
-    init(job:DocumentJob,options:Fields,review:PhotoReview,dir:URL?,side:Int,masks:[String]) throws {
+    init(job:DocumentJob,options:Fields,review:PhotoReview,dir:URL?,side:Int,masks:[String],
+         source:Fields,steps:[Object]) throws {
+        graph = try PhotoGraph(steps,options,source)
+        cache = try PhotoCache(options,dir)
         self.job=job; self.directory=dir; self.side=side; self.review=review; self.masks=masks
         guard Set(masks).count == masks.count else { throw Problem("Duplicate photo mask request") }
         output = options.has("outputICC") ? try PhotoSpace(icc:options.child("outputICC")) :
@@ -83,10 +88,14 @@ final class PhotoJob {
         return try job.stats(image)
     }
 
-    func run(_ f:Fields,steps:[Object],formats:[String],quality:Double,regions:[[Int]],sources:[String],
+    func run(_ f:Fields,formats:[String],quality:Double,regions:[[Int]],sources:[String],
              compare:Bool,assess:Bool) async throws -> Object {
         guard sources.isEmpty else { throw Problem("Use photo masks or named graph outputs instead of source layers") }
         guard !formats.contains("pdf") else { throw Problem("Use the document renderer for PDF") }
+        var fingerprint:Object = ["source":f.rest, "os":ProcessInfo.processInfo.operatingSystemVersionString,
+                                  "proxy":job.proxyLimit ?? 0,"renderer":["path":CommandLine.arguments[0]]]
+        if let path=f.rest["input"] as? String { fingerprint["path"] = path }
+        let sourceKey = try cache.key(fingerprint,[])
         var current = try open(f)
         try f.finish()
         job.blank(current.w,current.h)
@@ -99,11 +108,10 @@ final class PhotoJob {
             info["before"] = try await preview(current,compare ? "before.png" : nil)
             if assess { baseline = try await review.measure(PhotoReview.sample(current.image(),side:side)) }
         }
-        for (index,item) in steps.enumerated() {
-            AgentMain.step = index
-            current = try await filter(job.scaled(item),current,index)
-            job.blank(current.w,current.h)
-        }
+        current = try await evaluate(current,sourceKey)
+        if cache.active { info["cache"] = cache.summary }
+        try cache.finish()
+        info["graph"] = ["output":graph.output,"version":graph.version,"revisions":graph.revisions]
         AgentMain.step = nil
         guard selections.count == masks.count else { throw Problem("Missing named photo mask") }
         for r in regions { _ = try current.region(r) }

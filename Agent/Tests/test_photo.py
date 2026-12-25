@@ -100,6 +100,42 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(info["proxy"]["original"],[1024,768])
         self.assertLessEqual(max(info["stats"]["sampleSize"]),256)
 
+    def test_graph(self):
+        steps = [dict(id="left",op="exposure",exposure=1),
+                 dict(id="right",op="exposure",inputNode="source",exposure=-1),
+                 dict(id="out",op="mix",inputNode="left",**{"with":"right"},opacity=.5)]
+        changes = [dict(node="left",changes=dict(exposure=2))]
+        options = dict(history=changes,version=0,cacheMB=3)
+        a = self.render(steps,photo=options,exports=["exr"])
+        self.assertEqual(a["graph"]["version"],0)
+        with OpenEXR.File(str(self.out/"result.exr")) as file:
+            self.assertAlmostEqual(file.channels()["RGBA"].pixels[0,128,0],.21586*1.25,delta=.005)
+        cache = self.out/"photo.cache"
+        self.assertLessEqual(cache.stat().st_size,3*1024**2)
+        self.out = self.root/"revised"
+        options.update(version=1,cacheFrom=dict(path=str(cache)))
+        b = self.render(steps,photo=options,exports=["exr"])
+        self.assertEqual(b["cache"]["hits"],["right"])
+        with OpenEXR.File(str(self.out/"result.exr")) as file:
+            self.assertAlmostEqual(file.channels()["RGBA"].pixels[0,128,0],.21586*2.25,delta=.008)
+        self.out = self.root/"broken"
+        cache.write_bytes(cache.read_bytes()[:-100])
+        self.render(steps,photo=options,fail=True)
+
+    def test_graph_refusal(self):
+        for steps in [[dict(id="a",op="camera",inputNode="a")],
+                      [dict(id="a",op="camera"),dict(id="a",op="camera")],
+                      [dict(op="mix",**{"with":"missing"})]]:
+            self.render(steps,photo={},fail=True)
+
+    def test_smart_object(self):
+        obj = dict(op="smartObject",path=str(self.source),steps=[dict(op="exposure",exposure=1)],
+                   x=40,y=20,w=100,h=40)
+        self.render([obj],photo={})
+        image = self.pixels()
+        self.assertAlmostEqual(image[0,110,0],110,delta=2)
+        self.assertGreater(image[40,110,0],195)
+
     def test_grading(self):
         self.render([dict(op="colorCurves",satVsLuma=[[0,1],[1,0]],lumaVsSat=[[0,.5],[1,1]]),
                      dict(op="channelMixer",matrix=[[0,0,0],[0,1,0],[0,0,1]])])
