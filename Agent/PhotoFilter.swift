@@ -83,7 +83,7 @@ extension PhotoBuffer {
         case "resize": return try resized(f.dimension("width"),f.dimension("height"))
         case "place":
             let url = URL(fileURLWithPath:try f.take("path"))
-            let overlay = try Self.load(url)
+            let overlay = try Self.load(url).checked()
             let x=try f.number("x",0), y=try f.number("y",0)
             let width=try f.number("w",Double(overlay.w),1...300000)
             let height=try f.number("h",Double(overlay.h),1...300000)
@@ -160,10 +160,18 @@ extension PhotoJob {
             result = other
         } else if op=="smartObject" {
             var nested:PhotoBuffer
+            // Camera and lens filters must use the linked file's calibration.
+            let parentURL = sourceURL, parentRaw = job.rawInfo
+            defer {
+                sourceURL = parentURL
+                job.rawInfo = parentRaw
+            }
             if placing {
-                let path:String = try f.take("path")
+                let url = URL(fileURLWithPath:try f.take("path"))
                 let raw = f.has("raw") ? try f.child("raw") : nil
-                nested = try PhotoBuffer.load(URL(fileURLWithPath:path),raw:raw)
+                job.rawInfo = [:]
+                sourceURL = url
+                nested = try PhotoBuffer.load(url,raw:raw,job:job).checked()
             } else { nested = needsBase ? try input.copy() : input }
             let children = try f.objects("steps",0...128)
             for (i,child) in children.enumerated() {

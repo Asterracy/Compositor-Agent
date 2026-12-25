@@ -110,6 +110,10 @@ static void develop() {
     cp_shoulder(f.frame,.7f);
     assert(sample(f.frame,0,0).b<1);
     near(sample(f.frame,0,0).r/sample(f.frame,0,0).b,-.1f/1.5f);
+    assert(cp_finite(f.frame));
+    f.data[3]=1.5f;
+    assert(!cp_finite(f.frame));
+    f.data[3]=1;
     f.data[0]=NAN;
     assert(cp_finite(f.frame)==0);
 }
@@ -326,6 +330,8 @@ static void stacking() {
     cp_cylindrical(base.frame,other.frame,96);
     near(other.data[3],0);
     assert(at(other.frame,96,64)[3]>.99f);
+    std::fill(other.data.begin(),other.data.end(),0);
+    assert(!cp_stack(base.frame,other.frame,merged.frame,weights.data(),id,q));
 }
 
 static void qualityChecks() {
@@ -345,6 +351,50 @@ static void qualityChecks() {
     assert(mask.isolated==0 && mask.perimeter==14 && mask.selected==3072);
 }
 
+static void registration() {
+    constexpr int w=576,h=400;
+    Image reference(w,h), moving(w,h);
+    // Deterministic textured scene at four spatial scales.
+    auto field=[](int x,int y) {
+        uint32_t n=uint32_t(x*1723+y*15731);
+        n=(n^(n>>16))*0x45d9f3bu;
+        n=(n^(n>>16))*0x45d9f3bu;
+        return float((n^(n>>16))%1000)*.00018f;
+    };
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
+        float sum=.03f;
+        for(int s:{2,5,8,16}) {
+            int i=x/s,j=y/s;
+            auto line=[&](int k){ return mix(field(i,k),field(i+1,k),float(x%s)/s); };
+            sum+=mix(line(j),line(j+1),float(y%s)/s);
+        }
+        reference.set(x,y,grey(sum));
+    }
+    const H truth[]={{1,0,17.35,0,1,-4.47,0,0},
+                     {1.02,-.06,25,.06,1.02,13,0,0},
+                     {1.04,-.04,210,.04,1.04,10,.065/w,0}};
+    for(int type=0;type<=2;type++) {
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
+            auto p=project(truth[type],x,y);
+            float rgba[4];
+            float v=interpolate(reference.frame,p.x,p.y,rgba) ? rgba[0] : 0;
+            moving.set(x,y,grey(v*.25f));
+        }
+        H estimate{};
+        CPAlignment report{};
+        assert(cp_align(reference.frame,moving.frame,type,&estimate,&report));
+        std::vector<float> errors;
+        for(int y=12;y<h;y+=26) for(int x=12;x<w;x+=26) {
+            auto a=project(truth[type],x,y),b=project(estimate,x,y);
+            if(a.x<w && a.y<h && a.y>=0) errors.push_back(float(std::hypot(a.x-b.x,a.y-b.y)));
+        }
+        std::sort(errors.begin(),errors.end());
+        auto median=errors[errors.size()/2],p95=errors[errors.size()*95/100];
+        std::printf("Registration %d (-2 EV): median %.3f px, P95 %.3f px\n",type,median,p95);
+        assert(median<.35f && p95<.95f);
+    }
+}
+
 int main() {
     masks();
     grading();
@@ -358,5 +408,6 @@ int main() {
     film();
     stacking();
     qualityChecks();
+    registration();
     std::puts("Photo kernels passed");
 }

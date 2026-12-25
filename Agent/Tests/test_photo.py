@@ -115,6 +115,24 @@ class PhotoTests(unittest.TestCase):
                     self.assertTrue(check["profileMatches"],check)
                     self.assertTrue(check["depthMatches"],check)
 
+    def test_exr_reopen(self):
+        canvas = dict(width=73,height=51,rgba=[-.15312345,.2175911,3.144415,.3163])
+        mask = dict(kind="linearGradient",start=[0,0],end=[73,51])
+        self.render([dict(op="exposure",exposure=.3,mask=mask)],photo={},canvas=canvas,input=None,exports=["exr"])
+        original = self.out/"result.exr"
+        self.out = self.root/"second"
+        self.render([],photo={},input=str(original),exports=["exr"])
+        self.assertEqual(original.read_bytes(),(self.out/"result.exr").read_bytes())
+        with OpenEXR.File(str(original)) as file:
+            rgba = file.channels()["RGBA"].pixels
+            self.assertLess(np.max(rgba[:,:,0]),0)
+            self.assertGreater(np.max(rgba[:,:,2]),1)
+            self.assertEqual(rgba[0,0,3],np.float32(canvas["rgba"][3]))
+        self.out = self.root/"truncated"
+        short = self.root/"short.exr"
+        short.write_bytes(original.read_bytes()[:-80])
+        self.render([],photo={},input=str(short),fail=True)
+
     def test_linear_blend(self):
         info = self.render([dict(op="exposure",exposure=1,opacity=.5)],photo={},
             canvas=dict(width=20,height=20,rgba=[-.1,.5,1.5,1]),input=None,exports=["exr"])
@@ -251,6 +269,9 @@ class PhotoTests(unittest.TestCase):
         for frame in [dict(path=str(other)),dict(path=str(other),transform=[0]*8)]:
             self.render([dict(op="panorama",frames=[frame])],photo={},fail=True)
 
+        Image.new("RGBA",(256,96),(80,80,90,0)).save(other)
+        self.render([dict(op="focusStack",alignment="none",frames=[dict(path=str(other))])],photo={},fail=True)
+
     def test_film(self):
         def negative(seed):
             self.out = self.root/str(seed)
@@ -354,6 +375,23 @@ class PhotoTests(unittest.TestCase):
         image = self.pixels()
         self.assertAlmostEqual(image[0,110,0],110,delta=2)
         self.assertGreater(image[40,110,0],195)
+
+    def test_linked_profile(self):
+        from profiles import profile
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Windows"))
+        from fixture import dng
+        sensor = self.root/"linked.dng"
+        dng(sensor,256,192,orientation=1)
+        dcp = self.root/"target.dcp"
+        dcp.write_bytes(profile())
+        camera = dict(op="cameraProfile",path=str(dcp))
+        linked = dict(op="smartObject",path=str(sensor),raw=dict(aiDenoise=dict(domain="joint"),
+                      profileKelvin=4200),steps=[camera],w=128,h=96)
+        after = dict(op="cameraProfile",matrix=np.eye(3).tolist(),matrix2=np.eye(3).tolist())
+        report = self.render([linked,after],photo={})
+        self.assertNotIn("asShot",report)
+        self.assertEqual(report["nodes"][0]["profile"]["kelvin"],4200)
+        self.assertEqual(report["nodes"][-1]["profile"]["kelvin"],6504)
 
     def test_matte(self):
         seed = dict(kind="linearGradient",start=[50,0],end=[200,0])

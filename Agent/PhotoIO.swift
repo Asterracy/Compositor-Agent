@@ -162,6 +162,18 @@ extension PhotoBuffer {
             throw Problem("Photo mode accepts RAW or a raster file")
         }
         try surface(w,h)
+        if url.pathExtension.lowercased()=="exr" {
+            let frame = try PhotoBuffer(w,h)
+            let state = frame.withFrame { cp_open_exr($0,url.path) }
+            guard state>=0 else { throw Problem("Truncated or invalid photo EXR") }
+            if state==1 {
+                if let limit, max(w,h)>limit {
+                    let k = Double(limit)/Double(max(w,h))
+                    return try frame.checked().resized(max(1,Int(Double(w)*k)),max(1,Int(Double(h)*k)))
+                }
+                return frame
+            }
+        }
         guard let image = CGImageSourceCreateImageAtIndex(source,0,[kCGImageSourceShouldAllowFloat:true] as CFDictionary) else {
             throw ExportError.render
         }
@@ -194,7 +206,7 @@ extension PhotoBuffer {
     }
 
     func checked() throws -> PhotoBuffer {
-        guard withFrame({ cp_finite($0) != 0 }) else { throw Problem("Non-finite or excessive RGB values") }
+        guard withFrame({ cp_finite($0) != 0 }) else { throw Problem("Non-finite or excessive RGB or invalid alpha") }
         return self
     }
 }

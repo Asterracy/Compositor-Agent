@@ -89,12 +89,15 @@ int32_t cp_stack(CPImage base,CPImage a,CPImage out,float *weights,H transform,C
     int r=min(out.w,int(std::ceil(rect[2]))),b=min(out.h,int(std::ceil(rect[3])));
     if(l>=r || t>=b) return 0;
     auto focus=q.mode==1 ? focusMap(a,q.radius) : std::vector<float>();
+    std::vector<uint8_t> visible(b-t);
     rows(b-t,[&](int j) {
         int y=t+j;
+        bool intersects=false;
         for(int x=l;x<r;x++) {
             auto point=project(inv,x,y);
             float p[4];
             if(!interpolate(a,point.x,point.y,p)) continue;
+            intersects=true;
             RGB c=read(p);
             float weight=1;
             if(q.mode==0) {
@@ -121,8 +124,9 @@ int32_t cp_stack(CPImage base,CPImage a,CPImage out,float *weights,H transform,C
             dst[3]+=p[3]*weight;
             weights[y*out.w+x]+=weight;
         }
+        visible[j]=intersects;
     });
-    return 1;
+    return std::find(visible.begin(),visible.end(),1)!=visible.end();
 }
 
 int32_t cp_normalize(CPImage out,const float *weights) {

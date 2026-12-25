@@ -92,6 +92,11 @@ void cp_warp(CPImage in,CPImage out,float cx,float cy,float dx,float dy,float ra
 }
 
 int32_t cp_finite(CPImage in) {
-    for(size_t i=0;i<size(in)*4;i++) if(!std::isfinite(in.data[i]) || abs(in.data[i])>1e12f) return 0;
+    for(size_t i=0;i<size(in);i++) {
+        auto p=in.data+4*i;
+        // Allow small round-off in interpolated alpha, never HDR coverage.
+        if(!(p[3]>=-1.e-5f && p[3]<=1.00001f)) return 0;
+        for(int j=0;j<3;j++) if(!(abs(p[j])<=1e12f)) return 0;
+    }
     return 1;
 }

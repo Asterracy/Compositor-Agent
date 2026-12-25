@@ -44,6 +44,7 @@ void cp_warp(CPImage input, CPImage out, float x, float y, float dx, float dy, f
 int32_t cp_finite(CPImage input);
 
 int32_t cp_exr(CPImage image, const char *path);
+int32_t cp_open_exr(CPImage image, const char *path);
 
 // Only the named, hash-verified MediaPipe model. Not a general FlatBuffers loader.
 int32_t cp_verified_portrait_v1(const uint8_t *model, size_t bytes, const float *rgb, float *logits);
