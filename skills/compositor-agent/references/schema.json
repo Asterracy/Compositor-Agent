@@ -206,7 +206,7 @@
     "lights": "Mac. lights, darks or midtones, level 1..5. Larger levels narrow the selection.",
     "linearGradient": "Mac. start and end [x,y], black to white. radialGradient uses center, radii [rx,ry], inner 0..1, clockwise rotation degrees. White center.",
     "combine": "Mac. mode intersect (default), union or subtract. masks holds 2..32 child masks. Up to 8 levels. Each child supports invert.",
-    "portrait": "Mac. part person/background/hair/faceSkin/bodySkin/clothing/eyes/iris/pupils/sclera/lips/teeth/brows/nose/bridge/forehead/eyeSockets. Optional index (-1 all), expected face count, refine 0..128, feather 0..100. Vision + landmarks + appearance estimates. Optional model:{path} for MediaPipe Selfie Multiclass v1 hair, faceSkin, bodySkin, clothing, accessories or background. Inspect faceChecks and masks.",
+    "portrait": "Mac. part person/background/hair/faceSkin/bodySkin/clothing/eyes/iris/pupils/sclera/lips/teeth/brows/nose/bridge/forehead/eyeSockets. Optional index (-1 all), expected face count, refine 0..128, feather 0..100. Vision + landmarks + appearance estimates. Optional model:{path} for MediaPipe Selfie Multiclass v1 hair, faceSkin, bodySkin, clothing, others or background. Inspect faceChecks and masks.",
     "matte": "Mac. Nested mask, refine radius 1..128 and strength 0..1. Resolve partially covered pixels using foreground and background samples.",
     "blemishes": "Mac. Estimate compact outliers with type dark/light/both, radius 1..100 and normalized threshold 0.001..1. Intersect with skin and check before repair."
   },

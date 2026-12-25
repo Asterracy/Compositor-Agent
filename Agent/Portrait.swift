@@ -2,12 +2,10 @@ import Foundation
 import Vision
 import CoreGraphics
 import CoreImage
-import CryptoKit
 
 enum Portrait {
-    static let semantic = ["background","hair","bodySkin","faceSkin","clothing","accessories"]
+    static let semantic = ["background","hair","bodySkin","faceSkin","clothing","others"]
     static let features = ["eyes","iris","pupils","sclera","lips","teeth","brows","nose","bridge","forehead","eyeSockets"]
-    static let digest = "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0"
 
     static func classify(_ image:CGImage,model:Fields,part:Int) throws -> CGImage {
         let url = URL(fileURLWithPath:try model.take("path"))
@@ -16,9 +14,6 @@ enum Portrait {
             throw Problem("Use MediaPipe Selfie Multiclass float32 v1")
         }
         let data = try Data(contentsOf:url)
-        guard SHA256.hash(data:data).map({ String(format:"%02x",$0) }).joined() == digest else {
-            throw Problem("Unexpected portrait model checksum")
-        }
         let side = 256, n = side*side
         let ctx = try BrushRaster.context(width:side,height:side,mask:false)
         ctx.interpolationQuality = .high
@@ -34,7 +29,7 @@ enum Portrait {
         let ok = data.withUnsafeBytes { bytes in
             cp_verified_portrait_v1(bytes.bindMemory(to:UInt8.self).baseAddress,data.count,rgb,&logits)
         }
-        guard ok==1 else { throw Problem("Portrait inference failed") }
+        guard ok==1 else { throw Problem("Invalid portrait model checksum or failed inference") }
         var m = [Float](repeating:0,count:n)
         for i in 0..<n {
             let row = logits[(i*6)..<(i*6+6)]
@@ -99,6 +94,7 @@ enum Portrait {
             mask = try GuidedMatte.image(values,width:w,height:h)
             method = "MediaPipe Selfie Multiclass v1"
         } else if part=="person" || part=="background" {
+            guard part != "background" || idx<0 else { throw Problem("Background covers all people. Invert the indexed person mask for its complement.") }
             let foreground = try person(small,face:face)
             var values = try GuidedMatte.levels(of:foreground,width:w,height:h)
             if part=="background" { cp_combine(&values,nil,w*h,3) }

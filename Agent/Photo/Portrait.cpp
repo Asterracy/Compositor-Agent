@@ -1,11 +1,14 @@
 // Fixed-model evaluation for the optional MediaPipe Selfie Multiclass v1.
-// Callers must first verify the exact SHA-256 in Portrait.swift. No model bytes
-// are shipped. NHWC throughout, with pointwise convolutions on Accelerate.
+// Verify the exact bytes before interpreting any model offsets. No model
+// bytes are shipped. NHWC throughout. Accelerate on Mac, scalar in Linux tests.
 #include "Pixel.hpp"
 #include <cstring>
 #ifdef __APPLE__
 #define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h>
+#include <CommonCrypto/CommonDigest.h>
+#else
+#include <openssl/sha.h>
 #endif
 using namespace photo;
 
@@ -94,6 +97,17 @@ void conv(Tensor &a, Tensor &weight, Tensor &bias, Tensor &out, int op, bool rel
 
 int32_t cp_verified_portrait_v1(const uint8_t *bytes,size_t length,const float *rgb,float *logits) {
     if(length!=16371837 || !bytes || std::memcmp(bytes+4,"TFL3",4)!=0) return 0;
+    static const uint8_t expected[]={
+        0xc6,0x74,0x8b,0x12,0x53,0xa9,0x90,0x67,0xef,0x71,0xf7,0xe2,0x6c,0xa7,0x10,0x96,
+        0xcd,0x44,0x9b,0xae,0xfa,0x8f,0x10,0x19,0x00,0xea,0x23,0x01,0x65,0x07,0xe0,0xe0
+    };
+    uint8_t digest[32];
+#ifdef __APPLE__
+    CC_SHA256(bytes,CC_LONG(length),digest);
+#else
+    SHA256(bytes,length,digest);
+#endif
+    if(std::memcmp(digest,expected,sizeof digest)!=0) return 0;
     auto model=ref(bytes),graph=entry(model,2,0);
     std::vector<Tensor> tensors(373);
     for(int i=0;i<373;i++) {
