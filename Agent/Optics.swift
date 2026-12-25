@@ -106,7 +106,6 @@ extension PhotoJob {
             let t = try temperature(f)
             let only = try f.take("matrixOnly",false)
             let url = URL(fileURLWithPath:try f.take("path"))
-            let target = try Self.dcp(url,t,only)
             let base:[Float]
             if f.has("baseMatrix") { base = try f.matrix("baseMatrix") }
             else if f.has("baseProfile") {
@@ -116,10 +115,28 @@ extension PhotoJob {
             } else if let source = sourceURL, source.pathExtension.lowercased()=="dng" {
                 base = try Self.dcp(source,t,true)
             } else { throw Problem("Supply a baseMatrix or baseProfile for a non-DNG source") }
-            guard cp_relative(base,target,&coefficients)==1 else { throw Problem("Singular camera matrix") }
+            guard let n=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize, n<=64*1024*1024 else {
+                throw Problem("Expected a DCP up to 64 MiB")
+            }
+            let data = try Data(contentsOf:url)
+            var details = CPProfile()
+            let ok = data.withUnsafeBytes { bytes in image.withFrame { frame in
+                cp_dcp(bytes.bindMemory(to:UInt8.self).baseAddress,bytes.count,t,only ? 1 : 0,
+                       base,frame,&coefficients,&details)
+            } }
+            if ok<0 { throw Problem("Unsupported DCP gain map or RGB table. Use matrixOnly:true for ColorMatrix alone.") }
+            guard ok==1 else { throw Problem("Invalid or unsupported DCP. Use a single or dual illuminant and nonsingular RGB matrices.") }
             report["kelvin"] = t
-            report["mode"] = "relative ColorMatrix"
+            report["mode"] = details.forward==1 ? "relative ForwardMatrix" : "relative ColorMatrix"
             report["matrixOnly"] = only
+            report["illuminants"] = details.lights
+            report["hueSatMap"] = details.hueMap==1
+            report["lookTable"] = details.lookTable==1
+            report["tonePoints"] = details.points
+            report["exposureOffset"] = details.offset
+            report["hdr"] = details.hdr==1
+            report["matrix"] = Self.rows(coefficients)
+            return report
         }
         image.withFrame { cp_matrix($0,coefficients,0) }
         report["matrix"] = Self.rows(coefficients)

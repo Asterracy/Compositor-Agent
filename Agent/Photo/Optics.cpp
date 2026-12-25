@@ -118,3 +118,20 @@ int32_t cp_relative(const float *base,const float *profile,float *adjustment) {
     auto reference=camera(base);
     return reference.invert(dummy) && camera(profile).invert(inv) && (inv*reference).save(adjustment);
 }
+
+// The input is already balanced, so the profile forward matrix consumes
+// the normalized reference camera coordinates. Bradford XYZ D50 -> P3 D65.
+int32_t cp_forward(const float *base,const float *forward,float *result) {
+    Matrix toP3{{{2.40393410,-.99003042,-.39761364},{-.84227000,1.79895800,.01604563},
+                 {.04819384,-.09738519,1.27367137}}};
+    Matrix fm,inv;
+    for(int i=0;i<9;i++) fm.m[i/3][i%3]=forward[i];
+    auto adjusted=toP3*fm;
+    for(auto &row:adjusted.m) {
+        double neutral=row[0]+row[1]+row[2];
+        if(abs(neutral-1)>.005) return 0;
+        for(auto &entry:row) entry/=neutral;
+    }
+    auto input=camera(base);
+    return adjusted.invert(inv) && input.invert(inv) && (adjusted*input).save(result);
+}

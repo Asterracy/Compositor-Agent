@@ -99,7 +99,51 @@ def check(path):
     print("Sensor plane and bounds verified",stats.samples)
 
 
+def check_profile(lib):
+    from profiles import profile,CAMERA
+    class Details(c.Structure):
+        _fields_=[(k,c.c_int) for k in ("lights","forward","hueMap","look","points","hdr")]+[("offset",c.c_float)]
+    apply=lib.cp_dcp
+    apply.argtypes=[c.c_char_p,c.c_size_t,c.c_float,c.c_int,c.c_void_p,Frame,c.c_void_p,c.POINTER(Details)]
+    base=np.array(CAMERA,dtype="f")
+    chart=np.array([[[.25,.25,.25,1],[.5,.5,.5,1],[2,2,2,1],[.60,.25,.04,1]]],dtype="f")
+    def run(data,kelvin=6504,only=0,code=1):
+        image=chart.copy()
+        matrix=np.zeros(12,dtype="f")
+        report=Details()
+        status=apply(data,len(data),kelvin,only,base.ctypes.data,Frame(image.ctypes.data,4,1),matrix.ctypes.data,c.byref(report))
+        assert status==code,(code,status)
+        if code!=1:
+            np.testing.assert_array_equal(image,chart)
+        return image,report
+    for order in ["<",">"]:
+        data=profile(order=order,curve=True)
+        image,report=run(data)
+        np.testing.assert_allclose(image[0,:3,1],[.36,.58,1],atol=1e-5)
+        assert report.points==4
+        for k in range(len(data)):
+            run(data[:k],code=0)
+        run(profile(order=order,curve=True,bad=True),code=0)
+        run(profile(order=order,unknown=True),code=-1)
+        image,_=run(profile(order=order,unknown=True),only=1)
+        np.testing.assert_allclose(image,chart,atol=1e-6)
+    image,_=run(profile(offset=-1))
+    np.testing.assert_allclose(image[:,:,:3],chart[:,:,:3]*.5,atol=1e-6)
+    data=profile(dual=True,table=True)
+    a,rep=run(data,2856)
+    b,_=run(data,6504)
+    mid,_=run(data,2/(1/2856+1/6504))
+    assert rep.lights==2 and rep.hueMap==1 and a[0,3,2]>b[0,3,2]
+    np.testing.assert_allclose(mid,(a+b)/2,atol=1e-5)
+    image,rep=run(profile(forward=True,dual=True,table=True,look=True,curve=True,hdr=True))
+    assert rep.forward and rep.look and rep.hdr and np.isfinite(image).all()
+    np.testing.assert_allclose(image[0,:3,0],image[0,:3,2],atol=1e-4)
+    assert image[0,2,0]>1
+    print("DCP byte orders, truncation, profile matrices, tables, curve, exposure and HDR verified")
+
+
 lib=c.CDLL(sys.argv[1])
+check_profile(lib)
 joint = lib.cp_joint
 joint.argtypes = [c.c_char_p,c.c_size_t,Frame,Settings,c.c_float,c.c_void_p,c.POINTER(Report)]
 sensor = lib.cp_sensor

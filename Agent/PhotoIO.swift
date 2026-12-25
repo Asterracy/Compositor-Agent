@@ -20,7 +20,7 @@ struct PhotoSpace {
             matrix = [0.863913,0.135980,0,-0.042058,1.042081,0,-0.020565,-0.032514,1.053310]
         case "proPhoto":
             id = CGColorSpace.rommrgb
-            matrix = [0.631759,0.213951,0.154397,0.083201,0.885819,0.030937,-0.001273,0.050749,0.950396]
+            matrix = [0.631687,0.213930,0.154383,0.083204,0.885865,0.030931,-0.001273,0.050755,0.950518]
         default: throw Problem("Unknown RGB output space")
         }
         guard let space = CGColorSpace(name:id) else { throw Problem("Profile unavailable: \(name)") }

@@ -64,6 +64,13 @@ void cp_lens(CPImage src, CPImage dst, const float *coefficients, float crop, fl
 int32_t cp_calibrate(CPImage src, const float *points, int32_t n, float radius, float ridge, float *result);
 int32_t cp_profile(const uint8_t *bytes, size_t length, float kelvin, int32_t matrixOnly, float *matrix);
 int32_t cp_relative(const float *base, const float *profile, float *adjustment);
+int32_t cp_forward(const float *base, const float *forward, float *adjustment);
+typedef struct {
+    int32_t lights, forward, hueMap, lookTable, points, hdr;
+    float offset;
+} CPProfile;
+int32_t cp_dcp(const uint8_t *file, size_t bytes, float kelvin, int32_t matrixOnly,
+               const float *base, CPImage image, float *matrix, CPProfile *report);
 
 void cp_frequency(CPImage work, CPImage low, CPImage smooth, int32_t mode, float detail, float soften);
 void cp_stroke(float *map, int32_t w, int32_t h, const float *points, int32_t n, float radius, float hardness, float ev);

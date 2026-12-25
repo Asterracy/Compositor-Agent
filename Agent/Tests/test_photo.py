@@ -176,6 +176,23 @@ class PhotoTests(unittest.TestCase):
         self.assertTrue(profile["tca"])
         self.assertTrue(profile["vignetting"])
 
+    def test_dcp(self):
+        from profiles import profile,CAMERA
+        path=self.root/"custom.dcp"
+        path.write_bytes(profile(dual=True,forward=True,table=True,look=True,curve=True))
+        step=dict(op="cameraProfile",path=str(path),baseMatrix=CAMERA,kelvin=4600)
+        info=self.render([step],photo={})
+        meta=info["nodes"][0]["profile"]
+        self.assertEqual(meta["illuminants"],2)
+        self.assertTrue(meta["lookTable"] and meta["hueSatMap"])
+        self.assertEqual(meta["mode"],"relative ForwardMatrix")
+        self.assertEqual(meta["tonePoints"],4)
+        self.out=self.root/"bad-profile"
+        path.write_bytes(profile(unknown=True))
+        self.render([step],photo={},fail=True)
+        self.render([dict(step,matrixOnly=True)],photo={})
+        np.testing.assert_allclose(self.pixels()[:,:,0],np.tile(np.arange(256),(96,1)),atol=2)
+
     def test_calibration_failure(self):
         self.render([dict(op="calibrate",samples=[dict(at=[20,20],sRGB=[.1,.1,.1])]*4)],photo={},fail=True)
 
