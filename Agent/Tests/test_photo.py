@@ -70,18 +70,38 @@ class PhotoTests(unittest.TestCase):
         self.assertLess(quality["baseline"]["channelWhite"][0],.01)
 
     def test_float(self):
-        self.render([dict(op="exposure",exposure=3),dict(op="exposure",exposure=-3)],
+        report = self.render([dict(op="exposure",exposure=3),dict(op="exposure",exposure=-3)],
                     photo=dict(output="displayP3",proof="adobeRGB"),exports=["exr","tiff16","png16","jpg"])
         with OpenEXR.File(str(self.out/"result.exr")) as file:
             rgb = file.channels()["RGBA"].pixels
             self.assertEqual(rgb.dtype,np.float32)
             self.assertAlmostEqual(rgb[0,128,0],.21586,delta=.004)
             self.assertAlmostEqual(file.header()["chromaticities"][0],.68,places=5)
+        for fmt in ("png16","tiff16","jpg"):
+            check = report["outputChecks"][fmt]
+            self.assertEqual(check["profileTag"],"ICC",check)
+            self.assertGreater(check["embeddedICCBytes"],128)
+            self.assertTrue(check["profileMatches"],check)
+            self.assertTrue(check["depthMatches"],check)
         for name in ("result-16.tiff","result-16.png","result.jpg"):
             with Image.open(self.out/name) as image:
                 self.assertIn("icc_profile",image.info,name)
                 self.assertIn(b"acsp",image.info["icc_profile"][:50])
         self.assertTrue((self.out/"proof.png").exists())
+
+    def test_profiles(self):
+        path=self.root/"profile.icc"
+        for target in ["proPhoto","adobeRGB","customICC","sRGB"]:
+            with self.subTest(target=target):
+                self.out=self.root/target
+                space = dict(outputICC=dict(path=str(path))) if target=="customICC" else dict(output=target)
+                report = self.render([],photo=space,exports=["png16","tiff16"])
+                for check in report["outputChecks"].values():
+                    self.assertTrue(check["profileMatches"],check)
+                    self.assertTrue(check["depthMatches"],check)
+                if target=="adobeRGB":
+                    with Image.open(self.out/"result-16.tiff") as image:
+                        path.write_bytes(image.info["icc_profile"])
 
     def test_linear_blend(self):
         info = self.render([dict(op="exposure",exposure=1,opacity=.5)],photo={},

@@ -109,6 +109,10 @@ int32_t cp_normalize(CPImage output, const float *weights);
 void cp_lut_grid(CPImage image, int32_t n);
 int32_t cp_lut_write(CPImage image, int32_t n, const char *path);
 
+// status: 0 absent, 1 embedded ICC, 2 explicit sRGB, -1 malformed.
+typedef struct { int32_t status, matches; uint32_t bytes; } CPICC;
+CPICC cp_icc(const uint8_t *file, size_t length, const uint8_t *expected, size_t expectedLength);
+
 #ifdef __cplusplus
 }
 #endif

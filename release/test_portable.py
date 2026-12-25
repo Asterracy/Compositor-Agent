@@ -161,6 +161,7 @@ def check(tmp):
     subprocess.run([sys.executable,root/"Agent/test.py",cli],check=True,timeout=360)
     subprocess.run([sys.executable,root/"Agent/test_mcp.py",dest/"server.py"],check=True,timeout=180)
     if mac:
+        subprocess.run(["bash",root/"Agent/Tests/kernels.sh"],check=True,timeout=180)
         subprocess.run([sys.executable,root/"Agent/Tests/test_photo.py",cli],check=True,timeout=600)
     if windows:
         subprocess.run([sys.executable,root/"Agent/Windows/test_engine.py",dest/"cli.py"],check=True,timeout=240)

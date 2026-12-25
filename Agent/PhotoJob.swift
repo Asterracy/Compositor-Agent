@@ -149,6 +149,14 @@ final class PhotoJob {
             }
             let checks = try await export(current,formats,quality,directory)
             info["outputChecks"] = checks
+            let flags = PhotoReview.outputFlags(checks)
+            if !flags.isEmpty {
+                job.warnings.append(contentsOf:flags)
+                if var quality = info["quality"] as? Object {
+                    quality["flags"] = (quality["flags"] as? [String] ?? [])+flags
+                    info["quality"] = quality
+                }
+            }
         }
         info["warnings"] = job.warnings
         return info
@@ -179,7 +187,7 @@ final class PhotoJob {
             } else {
                 checks[format] = try autoreleasepool {
                     let data = try output.encode(image,format,quality)
-                    let report = try PhotoReview.inspect(data,width:image.w,height:image.h,format:format)
+                    let report = try PhotoReview.inspect(data,width:image.w,height:image.h,format:format,expected:output)
                     try data.write(to:url,options:.withoutOverwriting)
                     return report
                 }

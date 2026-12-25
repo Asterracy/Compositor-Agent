@@ -102,15 +102,46 @@ struct PhotoReview {
         return ["edgePixels":perimeter,"isolatedPixels":isolated,"softFraction":Double(fractional)/Double(m.count),"flags":flags]
     }
 
-    static func inspect(_ data:Data, width:Int, height:Int, format:String) throws -> Object {
+    static func outputFlags(_ checks:Object) -> [String] {
+        var flags = Set<String>()
+        for case let item as Object in checks.values {
+            if item["depthMatches"] as? Bool == false { flags.insert("review_output_depth") }
+            if item["profileMatches"] as? Bool == false || item["profileTag"] as? String == "invalid" {
+                flags.insert("review_output_profile")
+            }
+        }
+        return flags.sorted()
+    }
+
+    static func inspect(_ data:Data, width:Int, height:Int, format:String, expected:PhotoSpace? = nil) throws -> Object {
         guard let source = CGImageSourceCreateWithData(data as CFData,nil),
               let image = CGImageSourceCreateImageAtIndex(source,0,nil), image.width == width, image.height == height,
               !format.hasSuffix("16") || image.bitsPerComponent == 16 else { throw ExportError.encode }
         let props = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any]
         let profile = props?[kCGImagePropertyProfileName] as? String
-        return ["bits":image.bitsPerComponent,"float":image.bitmapInfo.contains(.floatComponents),
-                "profile":profile ?? "unreported","decodedICCBytes":(image.colorSpace?.copyICCData() as Data?)?.count ?? 0,
-                "width":image.width,"height":image.height]
+        let bits = props?[kCGImagePropertyDepth] as? Int ?? image.bitsPerComponent
+        var report:Object = ["bits":bits,"float":image.bitmapInfo.contains(.floatComponents),
+                            "profile":profile ?? "unreported","width":width,"height":height]
+        if format=="exr" { return report }
+        let decoded = image.colorSpace?.copyICCData() as Data?
+        let target = (expected?.space.copyICCData() as Data?) ?? decoded ?? Data()
+        let tag = data.withUnsafeBytes { file in target.withUnsafeBytes { reference in
+            cp_icc(file.bindMemory(to:UInt8.self).baseAddress,file.count,
+                   reference.bindMemory(to:UInt8.self).baseAddress,reference.count)
+        } }
+        report["decodedICCBytes"] = decoded?.count ?? 0
+        report["embeddedICCBytes"] = tag.bytes
+        report["profileTag"] = tag.status==1 ? "ICC" : tag.status==2 ? "sRGB" : tag.status==0 ? "none" : "invalid"
+        let expectedBits = format.hasSuffix("16") ? 16 : 8
+        report["expectedBits"] = expectedBits
+        report["depthMatches"] = bits==expectedBits
+        if let expected {
+            report["expectedProfile"] = expected.name
+            var verified = tag.matches==1 || (tag.status==2 && expected.name=="sRGB")
+            if tag.status==1, let color = image.colorSpace, CFEqual(color,expected.space) { verified=true }
+            report["profileMatches"] = verified
+        }
+        return report
     }
 }
 
