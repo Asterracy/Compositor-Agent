@@ -31,6 +31,7 @@ typedef struct {
 } CPReview;
 CPReview cp_review(CPImage input, const float *toTarget, uint32_t *histogram);
 void cp_scope(CPImage input, CPImage output, int32_t mode, const float *toTarget);
+void cp_proof_review(CPImage input, CPImage roundTrip, const uint16_t *encoded, CPReview *stats);
 
 typedef struct {
     float ev, offset, gamma, temperature, tint, contrast;
@@ -62,7 +63,8 @@ int32_t cp_bayer(uint8_t *file, size_t bytes, CPNoise config, CPNoiseStats *stat
 void cp_super(CPImage src, CPImage out, float strength);
 
 void cp_lens(CPImage src, CPImage dst, const float *coefficients, float crop, float zoom);
-int32_t cp_calibrate(CPImage src, const float *points, int32_t n, float radius, float ridge, float *result);
+// errors contains n pairs of fitted patch delta E values before and after correction.
+int32_t cp_calibrate(CPImage src, const float *points, int32_t n, float radius, float ridge, float *result, float *errors);
 int32_t cp_profile(const uint8_t *bytes, size_t length, float kelvin, int32_t matrixOnly, float *matrix);
 int32_t cp_relative(const float *base, const float *profile, float *adjustment);
 int32_t cp_forward(const float *base, const float *forward, float *adjustment);

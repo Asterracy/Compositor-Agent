@@ -40,7 +40,7 @@ C="$PWD/Agent/cli.py"
 
 **画质和输出。** 在配方顶层加入 `"photo":{}` 即可启用浮点引擎。工作空间是扩展线性 Display P3，RGBA 各 32 位浮点，使用预乘 Alpha。macOS 读取输入文件的 ICC，无配置文件时由系统解码器解释颜色。RAW 默认关闭色域映射、增益增强和支持关闭的局部色调映射。相机支持和高光表现仍受文件与系统版本影响。浮点模式有自己的一套 `camera` 参数，迁移图层配方前先看 `schema.photo` 和 `schema.mac.photo`。
 
-- `photo.output` 可选 `sRGB`、`displayP3`、`adobeRGB` 和 `proPhoto`，也可以改用 `outputICC:{"path":"target.icc"}` 指定本地 RGB 配置文件。`proof` 或 `proofICC` 生成转换后的 sRGB 模拟图。使用自定义 ICC 时，示波器按 sRGB 估计色域溢出。
+- `photo.output` 可选 `sRGB`、`displayP3`、`adobeRGB` 和 `proPhoto`，也可以改用 `outputICC:{"path":"target.icc"}` 指定本地 RGB 配置文件。`proof` 或 `proofICC` 生成转换后的 sRGB 模拟图。使用自定义 ICC 时，色域警告会检查实际 16 位转换后再转回工作空间的色差。配置文件变换本身有损时也可能触发提醒。
 - 默认输出 `png16`。PNG、TIFF、JPEG、预览和 `comp` 快照的显示范围有限，需要时在末尾加 `toneMap`。想保留 HDR，另存一份色调映射前的 `exr`。EXR 始终使用线性 Display P3、32 位浮点、色度坐标和预乘 Alpha，可保留负值和超过白点的亮度。它保存场景亮度，不带 PQ、HLG 或增益图。
 - 浮点模式的 `comp` 是单层 16 位 sRGB 快照，方便用 v14 格式交换。继续编辑请用 JSON 节点。需要传统可编辑图层或 PDF 时，省略 `photo`。
 
@@ -55,7 +55,7 @@ C="$PWD/Agent/cli.py"
 
 如果 LibRaw 能解开手头的压缩 Bayer 文件，可选用 `uv run --script Agent/Tools/bayer_dng.py original.NEF sensor.dng` 生成一份新的传感器 DNG。这个辅助工具单独安装依赖，会省略厂商私有元数据、镜头信息和机内校正。请保留原始 NEF，并对照检查。具体机型和压缩方式，特别是尼康高效率和高效率★，要以解码器实际支持情况为准。
 
-**相机与镜头。** `lensProfile` 从 EXIF 读取信息，也可手动指定 `lens`、`focal` 和 `aperture`，对照[尼康 Z 镜头数据](../Agent/Profiles/NikonZ.json)。从 `nodes[].profile` 查看实际生效的校正。若系统支持，叠加镜头配置前先关闭 Apple 镜头校正，避免重复处理。`calibrate` 可以从采样点或正对镜头的 6×4 Classic 色卡拟合可复用的矩阵。`cameraProfile` 可接收线性 P3 矩阵，或应用相对 DCP 变换。非 DNG 原片需要提供匹配的 XYZ 到相机空间的 `baseMatrix` 或 `baseProfile`。支持单、双光源、前向矩阵、色相饱和度映射、风格表、曝光偏移和色调曲线。`matrixOnly` 只取 ColorMatrix。相对变换的结果会与厂商原生显影有所不同。
+**相机与镜头。** `lensProfile` 从 EXIF 读取信息，也可手动指定 `lens`、`focal` 和 `aperture`，对照[尼康 Z 镜头数据](../Agent/Profiles/NikonZ.json)。从 `nodes[].profile` 查看实际生效的校正。若系统支持，叠加镜头配置前先关闭 Apple 镜头校正，避免重复处理。`calibrate` 可以从采样点或平整的 6×4 Classic 色卡拟合可复用的矩阵。深肤色色块朝左上，按顺时针标注四个外角，引擎会按透视定位采样点。`nodes[].profile.fitDeltaE00` 列出每个拟合色块校准前后的 D50 CIEDE2000 色差。想看矩阵用在别的照片上表现如何，可以另拍一张色卡验证。`cameraProfile` 可接收线性 P3 矩阵，或应用相对 DCP 变换。非 DNG 原片需要提供匹配的 XYZ 到相机空间的 `baseMatrix` 或 `baseProfile`。支持单、双光源、前向矩阵、色相饱和度映射、风格表、曝光偏移和色调曲线。`matrixOnly` 只取 ColorMatrix。相对变换的结果会与厂商原生显影有所不同。
 
 ## 用节点和蒙版修改局部
 

@@ -178,6 +178,19 @@ extension PhotoJob {
         } else {
             let corners = try f.points("corners",min:4)
             guard corners.count==4 else { throw Problem("Provide four outer chart corners") }
+            // Map the square grid by a homography. Bilinear locations drift
+            // off the patch centers on a uniformly tilted chart.
+            for i in 0...3 {
+                let a=corners[i], b=corners[(i+1)%4], c=corners[(i+2)%4]
+                guard (b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x)>0.001 else {
+                    throw Problem("Use a convex target with corners in TL, TR, BR, BL order")
+                }
+            }
+            let a=corners[0], b=corners[1], c=corners[2], d=corners[3]
+            let dx=b.x-c.x, dy=b.y-c.y, ex=d.x-c.x, ey=d.y-c.y
+            let px=a.x-b.x+c.x-d.x, py=a.y-b.y+c.y-d.y
+            let det=dx*ey-dy*ex
+            let g=(px*ey-py*ex)/det, h=(py*dx-px*dy)/det
             // Approximate sRGB values for a Classic 24-patch target, dark skin first.
             let colors = [0x735244,0xc29682,0x627a9d,0x576c43,0x8580b1,0x67bdaa,
                           0xd67e2c,0x505ba6,0xc15a63,0x5e3c6c,0x9dbc40,0xe0a32e,
@@ -185,9 +198,10 @@ extension PhotoJob {
                           0xf3f3f2,0xc8c8c8,0xa0a0a0,0x7a7a79,0x555555,0x343434]
             for (i,c) in colors.enumerated() {
                 let u = (CGFloat(i%6)+0.5)/6, v = (CGFloat(i/6)+0.5)/4
-                let weights = [(1-u)*(1-v),u*(1-v),u*v,(1-u)*v]
-                let x = zip(corners,weights).reduce(CGFloat(0)) { $0+$1.0.x*$1.1 }
-                let y = zip(corners,weights).reduce(CGFloat(0)) { $0+$1.0.y*$1.1 }
+                let w0=1-u-v, w1=(1+g)*u, w3=(1+h)*v, scale=1+g*u+h*v
+                guard scale>1e-6 else { throw Problem("Unstable chart perspective") }
+                let x = (a.x*w0+b.x*w1+d.x*w3)/scale
+                let y = (a.y*w0+b.y*w1+d.y*w3)/scale
                 p += [Float(x),Float(y),Float(c>>16)/255,Float((c>>8)&255)/255,Float(c&255)/255]
             }
         }
@@ -198,10 +212,15 @@ extension PhotoJob {
             guard p[i]>=0,p[i+1]>=0,p[i]<Float(image.w),p[i+1]<Float(image.h) else { throw Problem("Patch outside canvas") }
         }
         let n = Int32(p.count/5)
-        guard image.withFrame({ cp_calibrate($0,p,n,radius,ridge,&coeff) })==1 else {
+        var errors = [Float](repeating:0,count:2*Int(n))
+        guard image.withFrame({ cp_calibrate($0,p,n,radius,ridge,&coeff,&errors) })==1 else {
             throw Problem("Need visible, non-degenerate color samples")
         }
         image.withFrame { cp_matrix($0,coeff,0) }
-        return ["matrix":rows(coeff),"samples":n,"space":"linear Display P3"]
+        let before = (0..<Int(n)).map { errors[2*$0] }
+        let after = (0..<Int(n)).map { errors[2*$0+1] }
+        let fit:Object = ["meanBefore":before.reduce(0,+)/Float(n),"meanAfter":after.reduce(0,+)/Float(n),
+                          "before":before,"after":after,"whitePoint":"D50"]
+        return ["matrix":rows(coeff),"samples":n,"space":"linear Display P3","fitDeltaE00":fit]
     }
 }

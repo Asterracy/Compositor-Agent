@@ -115,6 +115,21 @@ class PhotoTests(unittest.TestCase):
                     self.assertTrue(check["profileMatches"],check)
                     self.assertTrue(check["depthMatches"],check)
 
+    def test_custom_gamut(self):
+        self.render([],photo=dict(output="displayP3"),exports=["png16"])
+        target = self.root/"p3.icc"
+        with Image.open(self.out/"result-16.png") as image:
+            target.write_bytes(image.info["icc_profile"])
+        for red,expected in ((.92,0),(1.4,1)):
+            self.out = self.root/f"check-{red}"
+            info = self.render([],photo=dict(outputICC=dict(path=str(target))),input=None,
+                canvas=dict(width=23,height=13,rgba=[red,.012,.015,1]),scopes=["gamut"],exports=[])
+            analysis = info["quality"]["analysis"]
+            self.assertEqual(analysis["gamutTarget"],"customICC")
+            self.assertEqual(analysis["outOfGamut"],expected,analysis)
+            self.assertEqual(analysis["channelWhite"][0],expected)
+            self.assertEqual(self.pixels("scope-gamut.png")[0,0,0]>245,bool(expected))
+
     def test_exr_reopen(self):
         canvas = dict(width=73,height=51,rgba=[-.15312345,.2175911,3.144415,.3163])
         mask = dict(kind="linearGradient",start=[0,0],end=[73,51])
@@ -210,6 +225,39 @@ class PhotoTests(unittest.TestCase):
         self.render([step],photo={},fail=True)
         self.render([dict(step,matrixOnly=True)],photo={})
         np.testing.assert_allclose(self.pixels()[:,:,0],np.tile(np.arange(256),(96,1)),atol=2)
+
+    def test_chart(self):
+        # A tilted 6x4 chart with a known linear cast. Only the patches are
+        # opaque, so picking the wrong centers cannot accidentally pass.
+        colors = bytes.fromhex("735244 c29682 627a9d 576c43 8580b1 67bdaa "
+                               "d67e2c 505ba6 c15a63 5e3c6c 9dbc40 e0a32e "
+                               "383d96 469449 af363c e7c71f bb5695 0885a1 "
+                               "f3f3f2 c8c8c8 a0a0a0 7a7a79 555555 343434")
+        rgb = np.frombuffer(colors,dtype="u1").reshape(24,3)/255
+        linear = np.where(rgb<.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)*[.72,1,.82]
+        observed = np.where(linear<.0031308,linear*12.92,1.055*linear**(1/2.4)-.055)
+        data = np.zeros((360,540,4),dtype=np.uint8)
+        def place(u,v):
+            p = np.array([[480,30,15],[40,280,16],[.4,.12,1]])@[u,v,1]
+            return (p[:2]/p[2]).tolist()
+        for i,color in enumerate(observed):
+            x,y = map(int,place((i%6+.5)/6,(i//6+.5)/4))
+            data[y-6:y+7,x-6:x+7,:3] = np.rint(color*255)
+            data[y-6:y+7,x-6:x+7,3] = 255
+        Image.fromarray(data).save(self.source)
+        corners = [place(0,0),place(1,0),place(1,1),place(0,1)]
+        info = self.render([dict(op="calibrate",corners=corners)],photo={})
+        profile = info["nodes"][0]["profile"]
+        fit = profile["fitDeltaE00"]
+        self.assertEqual(len(fit["after"]),24)
+        self.assertGreater(fit["meanBefore"],2)
+        self.assertLess(fit["meanAfter"],.5)
+        corrected = self.pixels()
+        self.out = self.root/"profile"
+        self.render([dict(op="cameraProfile",matrix=profile["matrix"])],photo={})
+        np.testing.assert_allclose(corrected,self.pixels(),atol=1)
+        self.out = self.root/"bad-corners"
+        self.render([dict(op="calibrate",corners=corners[::-1])],photo={},fail=True)
 
     def test_calibration_failure(self):
         self.render([dict(op="calibrate",samples=[dict(at=[20,20],sRGB=[.1,.1,.1])]*4)],photo={},fail=True)

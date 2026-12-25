@@ -1,4 +1,4 @@
-#include "Pixel.hpp"
+#include "DeltaE.hpp"
 using namespace photo;
 
 namespace {
@@ -63,7 +63,9 @@ void cp_lens(CPImage src,CPImage dst,const float *q,float crop,float zoom) {
 }
 
 // Targets are sRGB code values, samples and output coefficients are linear P3.
-int32_t cp_calibrate(CPImage src,const float *points,int32_t n,float radius,float ridge,float *result) {
+int32_t cp_calibrate(CPImage src,const float *points,int32_t n,float radius,float ridge,float *result,float *errors) {
+    if(n<3 || n>96) return 0;
+    std::vector<RGB> input(n),expected(n);
     Matrix xx,xy;
     for(int i=0;i<n;i++) {
         const float *p=points+i*5;
@@ -79,6 +81,8 @@ int32_t cp_calibrate(CPImage src,const float *points,int32_t n,float radius,floa
         double x[]={avg.r,avg.g,avg.b};
         double y[]={target.dot({.822462f,.177538f,0}),target.dot({.033194f,.966806f,0}),
                     target.dot({.017083f,.072397f,.91052f})};
+        input[i]=avg;
+        expected[i]={float(y[0]),float(y[1]),float(y[2])};
         for(int j=0;j<3;j++) for(int k=0;k<3;k++) {
             xx.m[j][k]+=x[j]*x[k];
             xy.m[j][k]+=y[j]*x[k];
@@ -87,7 +91,15 @@ int32_t cp_calibrate(CPImage src,const float *points,int32_t n,float radius,floa
     Matrix inverse;
     if(!xx.invert(inverse)) return 0;
     for(int j=0;j<3;j++){ xx.m[j][j]+=ridge; xy.m[j][j]+=ridge; }
-    return xx.invert(inverse) && (xy*inverse).save(result);
+    if(!xx.invert(inverse) || !(xy*inverse).save(result)) return 0;
+    for(int i=0;i<n;i++) {
+        auto v=input[i];
+        auto row=[&](int j){return v.dot({result[j],result[j+1],result[j+2]});};
+        auto target=lab(expected[i]);
+        errors[2*i]=float(deltaE00(lab(v),target));
+        errors[2*i+1]=float(deltaE00(lab({row(0),row(3),row(6)}),target));
+    }
+    return 1;
 }
 
 namespace {

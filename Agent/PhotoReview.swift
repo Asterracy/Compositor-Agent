@@ -8,6 +8,7 @@ struct PhotoReview {
     var requested:[String]
     var target = "sRGB"
     var matrix = toSRGB
+    var customOutput:PhotoSpace?
 
     init(_ f:Fields) throws {
         requested = try f.take("scopes",[])
@@ -28,11 +29,25 @@ struct PhotoReview {
 
     func measure(_ sample:PhotoBuffer, writing dir:URL? = nil, reference:PhotoBuffer? = nil) async throws -> Object {
         var hist = [UInt32](repeating:0,count:16384)
-        let m = sample.withFrame { cp_review($0,matrix,&hist) }
+        var m = sample.withFrame { cp_review($0,matrix,&hist) }
+        var customMap:PhotoBuffer?
+        if let customOutput {
+            let target = try customOutput.convert(sample,bits:16)
+            guard target.bytesPerRow==sample.w*8, target.bitsPerComponent==16,
+                  let data = target.dataProvider?.data as Data?, data.count>=sample.count*8 else {
+                throw ExportError.render
+            }
+            let display = try PhotoBuffer(target)
+            data.withUnsafeBytes { b in sample.withFrame { src in display.withFrame {
+                cp_proof_review(src,$0,b.bindMemory(to:UInt16.self).baseAddress,&m)
+            } } }
+            customMap = display
+        }
         func fraction(_ k:Int64) -> Double { Double(k)/Double(max(1,m.visible)) }
         func density(_ k:Int64) -> Double { Double(k)/Double(max(1,m.transitions)) }
         var info:Object = [
             "sampleSize":[sample.w,sample.h],"gamutTarget":target,"workingRange":[m.low,m.peak],
+            "gamutMethod":customMap == nil ? "linear RGB bounds" : "16-bit ICC round trip",
             "negative":fraction(m.negative),"superwhite":fraction(m.superwhite),"outOfGamut":fraction(m.gamut),
             "channelWhite":[fraction(m.red),fraction(m.green),fraction(m.blue)],"shadowFloor":fraction(m.black),
             "highChroma":fraction(m.chroma),"detail":m.detail/Double(max(1,m.transitions)),
@@ -56,8 +71,12 @@ struct PhotoReview {
                     try JSONSerialization.data(withJSONObject:bins,options:.sortedKeys).write(to:url,options:.withoutOverwriting)
                 } else {
                     guard let i = Self.scopes.firstIndex(of:name) else { throw Problem("Unknown scope") }
-                    let view = try PhotoBuffer(i>=3 ? sample.w : i==1 ? 768 : 512,i>=3 ? sample.h : i==2 ? 512 : 257)
-                    sample.withFrame { a in view.withFrame { cp_scope(a,$0,Int32(i),matrix) } }
+                    let view:PhotoBuffer
+                    if name=="gamut",let customMap { view=customMap }
+                    else {
+                        view = try PhotoBuffer(i>=3 ? sample.w : i==1 ? 768 : 512,i>=3 ? sample.h : i==2 ? 512 : 257)
+                        sample.withFrame { a in view.withFrame { cp_scope(a,$0,Int32(i),matrix) } }
+                    }
                     let image = try view.sRGBPreview()
                     try await ImageExporter.shared.pngData(ExportRaster(image:image)).write(to:url,options:.withoutOverwriting)
                 }

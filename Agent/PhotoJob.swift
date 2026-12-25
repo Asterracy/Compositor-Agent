@@ -33,8 +33,9 @@ final class PhotoJob {
         if options.has("proofICC") { proof = try PhotoSpace(icc:options.child("proofICC")) }
         else if options.has("proof") { proof = try PhotoSpace(options.take("proof")) }
         else { proof = nil }
-        if let matrix = output.matrix { self.review.target = output.name; self.review.matrix = matrix }
-        else { job.warnings.append("Custom ICC conversion uses ColorSync. Scope gamut and channel checks use sRGB.") }
+        self.review.target = output.name
+        if let matrix = output.matrix { self.review.matrix = matrix }
+        else { self.review.customOutput = output }
         try options.finish()
     }
 

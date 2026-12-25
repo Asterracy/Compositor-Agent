@@ -52,6 +52,28 @@ CPReview cp_review(CPImage input,const float *m,uint32_t *hist) {
     return a;
 }
 
+// For a custom ICC, compare the actual relative-colorimetric 16-bit conversion
+// back to the working pixels. Recycle the proof as the optional warning overlay.
+void cp_proof_review(CPImage input,CPImage proof,const uint16_t *encoded,CPReview *a) {
+    a->red=a->green=a->blue=a->gamut=a->black=0;
+    for(size_t i=0;i<size(input);i++) {
+        auto p=input.data+4*i, q=proof.data+4*i;
+        const auto codes=encoded+4*i;
+        if(p[3]<=1e-8f || codes[3]==0) { std::fill(q,q+4,0); continue; }
+        int white=codes[3];
+        a->red+=codes[0]>=white;
+        a->green+=codes[1]>=white;
+        a->blue+=codes[2]>=white;
+        a->black+=max({codes[0],codes[1],codes[2]})<=.008f*white;
+        auto v=read(p), delta=v-read(q);
+        // Tolerate color transform precision and 16-bit premultiplication error.
+        bool warn=max({abs(delta.r),abs(delta.g),abs(delta.b)})>max(.001f,4.f/white);
+        a->gamut+=warn;
+        q[3]=1;
+        write(q,warn ? RGB{1,0,.55f} : grey(clamp(v.y())*.6f));
+    }
+}
+
 void cp_scope(CPImage image, CPImage out, int32_t mode,const float *m) {
     int w=out.w,h=out.h;
     std::fill_n(out.data,size(out)*4,0.f);

@@ -1,5 +1,6 @@
 #include "../Photo/Pixel.hpp"
 #include "../Photo/Geometry.hpp"
+#include "../Photo/DeltaE.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace photo;
@@ -94,6 +95,12 @@ static void scopes() {
     cp_scope(f.frame,warn.frame,4,identity);
     near(sample(warn.frame,1,0).r,1); near(warn.data[3],0);
     for(int mode:{1,2}) cp_scope(f.frame,v.frame,mode,identity);
+    std::vector<uint16_t> codes(8*8*4,65535);
+    codes[4]=0; codes[6]=1600;
+    Image proof(8,8);
+    cp_proof_review(f.frame,proof.frame,codes.data(),&a);
+    assert(a.red==62 && a.green==63 && a.blue==62 && a.gamut==1);
+    near(sample(proof.frame,1,0).r,1); near(proof.data[3],0);
 }
 
 static void develop() {
@@ -169,7 +176,14 @@ static void optics() {
     f.set(0,0,{1,0,0}); f.set(1,0,{0,1,0}); f.set(2,0,{0,0,1});
     float points[]={0,0,1,0,0,1,0,0,1,0,2,0,0,0,1};
     float m[12]{};
-    assert(cp_calibrate(f.frame,points,3,0,0,m));
+    // Selected reference pairs from Sharma, Wu & Dalal (2005).
+    near(deltaE00({50,2.6772,-79.7751},{50,0,-82.7485}),2.0425f,.00005f);
+    near(deltaE00({50,0,0},{50,-1,2}),2.3669f,.00005f);
+    near(deltaE00({50,2.5,0},{73,25,-18}),27.1492f,.00005f);
+    near(deltaE00(lab(grey(1)),{100,0,0}),0,.0001f);
+    float errors[6];
+    assert(cp_calibrate(f.frame,points,3,0,0,m,errors));
+    for(int i=0;i<3;i++) { assert(errors[2*i]>0); near(errors[2*i+1],0); }
     near(m[0],.822462f); near(m[4],.966806f); near(m[8],.91052f);
     float a[9]{};
     assert(cp_relative(m,m,a));
