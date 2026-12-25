@@ -21,6 +21,21 @@ Agent/cli.py run draft/recipe.json final
 
 Inspect draft/preview.png and draft/report.json. The saved recipe retains full-size coordinates, input path and export options. Running it decodes the original again. Keep the source unchanged and avoid publishing generated recipes containing private paths. Outputs must be fresh directories. The CLI stages each job locally and uses an exclusive rename to publish it.
 
+## Mac photography extension
+
+The [photo guide](../docs/photo.md) covers the opt-in JSON graph. `Entry.swift` dispatches it to `PhotoJob.swift`, which owns color transforms, previews and output checks. `PhotoGraph.swift` resolves revisions, node dependencies, buffer lifetimes and bounded local caches. `PhotoFilter.swift` routes the supported filters. `Photo/Photo.h` is the shared C ABI for synchronous native kernels. Each CPImage borrows a contiguous top-first premultiplied RGBA float32 buffer in extended linear Display P3. The native code must never retain its pointer. Geometry, file and Vision masks can use raster masks even when the underlying image stays float.
+
+On a Mac with the test dependencies from Agent/Windows/test-requirements.txt, build the engine, then run the following from the repository root.
+
+```sh
+bash Agent/Tests/kernels.sh
+bash Agent/Tests/sensor.sh
+python3 Agent/Tests/test_photo.py
+python3 Agent/test_raw.py /path/to/your.NEF --photo
+```
+
+The last command is optional. It reads an existing supported RAW locally and runs a draft, a full preview and a replay with file checks. Keep production images, output directories and reports out of source control. The portable suite runs the other three commands on synthetic inputs. Linux can run the C++17 kernel and sensor tests with zlib, OpenSSL development headers and NumPy. For a native sanitizer pass use `CXX=clang++ bash Agent/Tests/kernels.sh -fsanitize=address,undefined`. The [optional portrait comparison](Tests/portrait.py) uses a separately provided model and LiteRT. Its fixtures check inference parity. Segmentation accuracy on people requires visual review.
+
 ## Code map
 
 - [Document.swift](Document.swift) reads the camera defaults and calls the existing RawImporter with a size limit for draft development. Full development requests 16-bit pixels. The draft is an approximation, particularly for highlights, sharpening and noise.
