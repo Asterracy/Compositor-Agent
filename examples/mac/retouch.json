@@ -1,0 +1,18 @@
+{
+  "input": "portrait.tif",
+  "photo": {"output": "displayP3"},
+  "steps": [
+    {"id": "low", "op": "frequency", "mode": "low", "radius": 5},
+    {"id": "detail", "op": "frequency", "mode": "high", "radius": 5, "inputNode": "source"},
+    {"id": "smooth", "op": "blur", "radius": 9, "opacity": 0.25, "inputNode": "low",
+     "mask": {"kind": "radialGradient", "center": [104,48], "radii": [44,32]}},
+    {"id": "restore", "op": "mix", "inputNode": "smooth", "with": "detail", "blend": "LinearLight"},
+    {"id": "patch", "op": "repair", "sampleNode": "source", "layerOnly": true,
+     "region": {"kind": "ellipse", "x": 88, "y": 40, "width": 9, "height": 7}},
+    {"id": "clean", "op": "mix", "inputNode": "restore", "with": "patch", "blend": "Normal"},
+    {"id": "light", "op": "dodgeBurn", "mapOnly": true,
+     "strokes": [{"points": [[80,48],[112,54]], "exposure": 0.15, "diameter": 14, "hardness": 0.1}]},
+    {"id": "out", "op": "mix", "inputNode": "clean", "with": "light", "blend": "DodgeBurn"}
+  ],
+  "before": true, "masks": ["smooth", "patch"], "exports": ["tiff16"]
+}

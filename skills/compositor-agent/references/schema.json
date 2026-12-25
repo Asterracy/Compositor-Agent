@@ -13,7 +13,8 @@
     "variants": "variants command only. Object mapping each label to extra steps. Set exports: [] to compare cheaply.",
     "masks": "Array of up to 32 unique layer references, including adjustments. Writes selection-N.png. selections contains estimated white coverage.",
     "assess": "Automatically enabled for edits with input. Reports preview-scale deltas in clipping, shadow and edge metrics. Set before:true to also save the before frame.",
-    "proxy": "Use proxy RECIPE NEW_DIR for RAW, preview=256..4096. Keep coordinates in original pixels. Run the saved recipe.json for final outputs. No resize, crop, placement or final exports in proxy mode."
+    "proxy": "Use proxy RECIPE NEW_DIR for RAW, preview=256..4096. Keep coordinates in original pixels. Run the saved recipe.json for final outputs. No resize, crop, placement or final exports in proxy mode.",
+    "scopes": "Mac. Optional array of distinct names from mac.scopes. Saves scope-*.png and/or 4096-bin scope-histogram.json. quality.analysis includes sample size, channel, gamut, detail, banding and halo diagnostics. outputChecks reads encoded bit depth and profile."
   },
   "coordinates": "Top left, x right, y down. Canvas dimensions integer pixels. Layer order bottom to top.",
   "layerOptions": {
@@ -46,7 +47,8 @@
       "Luminosity"
     ],
     "mask": "Object in layer source pixels, canvas pixels for new adjustments. kind ellipse or rect requires x,y,width,height; feather 0..1000. kind file needs path to white-reveal grayscale image, stretched to fit. kind subject uses Vision on a pixel layer or the visible composite for adjustments. Optional invert bool. kind clear removes mask.",
-    "effects": "Optional effects object replaces style on a pixel, text or shape layer. Use {} to clear. Keys stroke, shadow, overlay, innerShadow, outerGlow, innerGlow with color #RRGGBB and opacity 0..1. stroke has size and inside. Shadows have angle, distance, blur. Glows have size."
+    "effects": "Optional effects object replaces style on a pixel, text or shape layer. Use {} to clear. Keys stroke, shadow, overlay, innerShadow, outerGlow, innerGlow with color #RRGGBB and opacity 0..1. stroke has size and inside. Shadows have angle, distance, blur. Glows have size.",
+    "blendIf": "Mac. Optional channel luma/red/green/blue/saturation. source and/or underlying [blackStart,blackEnd,whiteStart,whiteEnd] ordered 0..1. Multiplies the current mask. Use a full-canvas untransformed layer for underlying. Stored as a snapshot in .comp."
   },
   "ops": {
     "place": "path to a raster or RAW file, plus pixel layer options",
@@ -199,6 +201,140 @@
     "wand": "at [x,y], tolerance integer 0..255, contiguous bool, feather.",
     "object": "at [x,y], feather. Vision foreground instance.",
     "subject": "Optional advanced:true with refine 0..40, contrast 0..100, shift -10..10.",
-    "colorRange": "include and optional exclude arrays of [r,g,b] 0..255, fuzziness integer 0..200, feather."
+    "colorRange": "include and optional exclude arrays of [r,g,b] 0..255, fuzziness integer 0..200, feather.",
+    "luminanceRange": "Mac. range [low,high] in 0..1 display-encoded P3 luma, smoothness 0..1 outside each endpoint, default 0.1. saturationRange uses HSV saturation.",
+    "lights": "Mac. lights, darks or midtones, level 1..5. Larger levels narrow the selection.",
+    "linearGradient": "Mac. start and end [x,y], black to white. radialGradient uses center, radii [rx,ry], inner 0..1, clockwise rotation degrees. White center.",
+    "combine": "Mac. mode intersect (default), union or subtract. masks holds 2..32 child masks. Up to 8 levels. Each child supports invert.",
+    "portrait": "Mac. part person/background/hair/faceSkin/bodySkin/clothing/eyes/iris/pupils/sclera/lips/teeth/brows/nose/bridge/forehead/eyeSockets. Optional index (-1 all), expected face count, refine 0..128, feather 0..100. Vision + landmarks + appearance estimates. Optional model:{path} for MediaPipe Selfie Multiclass v1 hair, faceSkin, bodySkin, clothing, others or background. Inspect faceChecks and masks.",
+    "matte": "Mac. Nested mask, refine radius 1..128 and strength 0..1. Resolve partially covered pixels using foreground and background samples.",
+    "blemishes": "Mac. Estimate compact outliers with type dark/light/both, radius 1..100 and normalized threshold 0.001..1. Intersect with skin and check before repair."
+  },
+  "mac": {
+    "masks": [
+      "luminanceRange",
+      "saturationRange",
+      "lights",
+      "darks",
+      "midtones",
+      "linearGradient",
+      "radialGradient",
+      "combine",
+      "portrait",
+      "matte",
+      "blemishes"
+    ],
+    "operations": [
+      "colorCurves",
+      "channelMixer",
+      "selectiveColor",
+      "colorWarper",
+      "logWheels",
+      "lut3D"
+    ],
+    "scopes": [
+      "waveform",
+      "parade",
+      "vectorscope",
+      "falseColor",
+      "gamut",
+      "histogram"
+    ],
+    "photo": {
+      "working": "32-bit float linear Display P3",
+      "filters": [
+        "colorCurves",
+        "channelMixer",
+        "selectiveColor",
+        "colorWarper",
+        "logWheels",
+        "lut3D",
+        "stamp",
+        "exposure",
+        "camera",
+        "curves",
+        "bw",
+        "invert",
+        "toneMap",
+        "blur",
+        "liquify",
+        "crop",
+        "resize",
+        "place",
+        "smartObject",
+        "mix",
+        "extract",
+        "aiDenoise",
+        "superResolution",
+        "lensProfile",
+        "cameraProfile",
+        "calibrate",
+        "frequency",
+        "dodgeBurn",
+        "repair",
+        "match",
+        "lumaMap",
+        "localContrast",
+        "film",
+        "hdrMerge",
+        "focusStack",
+        "panorama"
+      ],
+      "output": [
+        "sRGB",
+        "displayP3",
+        "adobeRGB",
+        "proPhoto"
+      ],
+      "exports": [
+        "png",
+        "png16",
+        "jpg",
+        "tiff",
+        "tiff16",
+        "exr",
+        "comp"
+      ]
+    }
+  },
+  "grading": {
+    "colorCurves": "Mac. hueVsHue, hueVsSat, hueVsLuma, lumaVsSat, satVsSat, satVsLuma. Use 2..64 increasing [x,y] pairs. Hue x 0..360 wraps, equivalent endpoints must agree. Other x 0..1. Y is a hue shift in degrees -180..180, saturation multiplier 0..4 or luminance change in EV -5..5. Measured in display P3. Stacked multipliers multiply, EV adds.",
+    "channelMixer": "Mac. Linear P3 matrix [[rR,rG,rB],[gR,gG,gB],[bR,bG,bB]], coefficients -16..16. Optional bias [R,G,B] in -2..2 and preserveLuma bool.",
+    "selectiveColor": "Mac. reds/yellows/greens/cyans/blues/magentas/whites/neutrals/blacks contain [C,M,Y,K] offsets -1..1.",
+    "logWheels": "Mac. shadows, midtones, highlights each RGB triplet -5..5 EV. split [-2,2] EV around 18% gray.",
+    "colorWarper": "Mac. handles of {hue,saturation,hueRadius:45,satRadius:0.5,hueShift:0,satGain:1}, max 32. Hue in degrees, saturation 0..1.",
+    "lut3D": "Mac. path to red-fastest .cube size 2..65. Trilinear Display P3, DOMAIN_MIN and DOMAIN_MAX supported. strength 0..1."
+  },
+  "photo": {
+    "enable": "Mac. Add photo:{} next to input to opt into float. RAW, raster or canvas {width,height,rgba:[r,g,b,a]} in linear P3. Filters and exports listed in mac.photo. The document renderer remains the default.",
+    "output": "photo.output defaults to sRGB, or photo.outputICC:{path} for a local RGB ICC. Optional photo.proof or proofICC:{path} for a soft proof. Default export png16. EXR is always 32-bit linear P3. comp is an SDR snapshot. Keep recipe.json for edits. Custom RGB gamut warnings compare a 16-bit ICC round trip to the working pixels.",
+    "raw": "Use top-level raw with Apple RAW controls. Defaults disable gamut mapping, local and global tone curves. boost 0..1, edr 0..2. Optional colorNoiseReduction and moireReduction 0..1 when supported.",
+    "common": "Each step accepts name, opacity 0..1, mask, blendIf and blend (Filter, Normal, Multiply, Screen, Add, Luminosity, Color, LinearLight, DodgeBurn). Linear light. Use masks:[names] to inspect. No masking across a size change.",
+    "camera": "Float camera supports temperature,tint,contrast,highlights,shadows,whites,blacks,saturation,vibrance each -100..100 plus exposure settings. Use raw.temperature for Kelvin. Float bw uses P3 luminance. Unsupported legacy sliders fail explicitly.",
+    "toneMap": "knee 0..0.99 (default 0.7). Compress highlights with continuous slope, preserving RGB ratios. No automatic scene-to-display shoulder.",
+    "graph": "Optional unique id per step (defaults node-1, node-2, ...), inputNode (earlier id or source), enabled bool. mix requires with: earlier id. photo.outputNode defaults to last. Each node keeps its own mask, blend and opacity.",
+    "smartObject": "Step with steps:[filters], optional path to a linked image with raw controls and x,y,w,h. Without a path filters its input. Up to six levels including the enclosing filter. Use preview for placed photos.",
+    "history": "photo.history:[{node:id,changes:{...}}] applies ordered merge patches. Null removes a control. node:source can patch raw. photo.version selects how many patches to apply. Original settings remain in the recipe.",
+    "cache": "photo.cacheMB 0..4096, default 0. Write a bounded photo.cache inside this output. To reuse trusted local buffers set photo.cacheFrom:{path} to a cache from the same engine. Input file contents, settings and parent changes invalidate descendants. Runs requesting mask files recompute nodes. Optional cacheNodes:[ids] selects which outputs to store and reuse. Include source explicitly to cache development. Hits restore diagnostics and mask checks. Default excludes source.",
+    "extract": "Use mask to cut a transparent foreground. decontaminate 0..1, radius 1..128. Replaces alpha by alpha times mask. This cutout op takes no extra blend controls.",
+    "aiDenoise": "Use raw.aiDenoise:{domain:auto/bayer/linear/joint} or step op aiDenoise (linear). Self-supervised blind-spot MLP. Automatic Bayer on supported uncompressed 16-bit strip DNG, linear RGB after Apple demosaicing otherwise. amount 0.75, texture 0.8, color 0.6, banding/moire/sharpen 0 (all 0..1). sigma 0 auto or <=0.25. iterations 1..6. Check asShot.aiDenoise.domain and neuralCheckpoint.",
+    "superResolution": "Twofold non-generative, edge-directed reconstruction with per-footprint consistency. strength 0..1. Full resolution only.",
+    "lensProfile": "Nikon Z Lensfun table or database:{path} matching NikonZ.json. lens, focal mm, aperture default to EXIF. distance in metres defaults to 1000. Optional cropFactor, zoom 0.5..2 and distortion, vignetting, tca booleans. Disable Apple lens correction to avoid double application.",
+    "cameraProfile": "Apply a linear P3 matrix, optionally matrix2 and illuminants:[2856,6504], interpolated by reciprocal kelvin. Or path to a DCP with ColorMatrix1/2 relative to baseMatrix (XYZ to camera), baseProfile:{path} or the source DNG. kelvin defaults to RAW temperature or 6504. Supports ColorMatrix, ForwardMatrix, dual HueSatMap, exposure offset, LookTable and tone curve in linear ProPhoto, including HDR tags. matrixOnly:true ignores extra transforms. Gain maps and RGBTables require matrixOnly. Triple illuminants are unsupported.",
+    "calibrate": "Supply samples:[{at:[x,y],sRGB:[r,g,b]}] with normalized targets, or corners:[TL,TR,BR,BL] around a flat 6x4 Classic chart, dark skin first. Projective sampling. radius 0..256 and regularization 0..1. Reuse nodes[].profile.matrix for later pictures. fitDeltaE00 reports the D50 CIEDE2000 residuals on the fitted patches.",
+    "frequency": "low or high mode, radius 0.1..250. Combine low with high from the same parent using mix blend LinearLight. Default mode retouch allows independent soften 0..1, detail 0..3.",
+    "dodgeBurn": "exposure -5..5 and/or strokes:[{points,exposure,diameter,hardness}]. mapOnly:true emits a neutral 0.5 map for mix blend DodgeBurn.",
+    "repair": "region:mask. method heal (default), patch or clone. clone uses offset:[dx,dy] to source. Others use radius 1..16, search 2..30000, passes 1..6 and UInt32 seed. Optional sampleNode references a matching grid. layerOnly:true produces a transparent repair for Normal blend.",
+    "match": "references:[{path,raw?}] for 1..16 median anchors, or anchor from nodes[].match.anchor. tone 0.85, color 0.8, texture 0.5, each 0..1. skin protect/match/off with optional skinMask. Result includes editable plan:{steps,skinGains,skinStrength}. Use plan instead of references and matching controls to replay. Top-level automatic matches save matched.json. Batch writes consistency.json.",
+    "lumaMap": "2..64 increasing [source,target] linear luminance points in points. Source >0 up to 512, target 0..2048. Preserves RGB ratios.",
+    "localContrast": "amount -1..1, optional radius 0.1..250, default long edge divided by 140.",
+    "film": "exposure -8..8, contrast 0.4..2, toe and shoulder 0..1, base 0..0.2, dye 0..0.5. shadowRGB/highlightRGB triplets in -2..2 EV. halation, bloom 0..1, threshold 0..64 linear, halationRadius/bloomRadius 1..256 px. grain 0..1, grainSize 1..12 px, grainCurve shadow/mid/high weights 0..3, grainChroma 0..1, seed UInt32.",
+    "multiFrame": "Full resolution. Current node input is the base. Add frames:[{path,raw?,ev?,offset?}] for 1..32 others. alignment translation/similarity/projective/none. Auto falls back to simpler geometry on insufficient matches. offset:[x,y] or transform:[a,b,c,d,e,f,g,h] places that frame directly on the base with denominator gx+hy+1. Inspect nodes[].stack.frames.",
+    "hdrMerge": "Frame ev relative to base: +1 is twice as bright. Omit ev for overlap measurement. Linear exposure-weighted merge. deghost 0..1, white 0.01..256. Export EXR to retain radiance or follow with toneMap for SDR.",
+    "focusStack": "Modified Laplacian fusion on the base grid. radius 1..64 px, sharpness 1..8, default similarity registration for focus breathing.",
+    "panorama": "Supply overlapping frames in capture order. Default projective alignment, feather 0..10000, matchExposure bool true. projection planar or cylindrical with focalPixels. Output expands to include all frames. Transparent corners may be cropped.",
+    "lutSize": "Optional 2..65. Bake active global color steps into grade.cube on a red-fastest display-encoded P3 grid. Excludes RAW decode and output ICC. Masked and spatial steps cannot be represented. Film requires grain, bloom and halation explicitly zero.",
+    "maskCheck": "Step with mask or blendIf, or repair region: {within:mask,maxOutside:0.01}. Check the fraction of selected coverage exceeding the allowed matte. No effect on pixels. Read quality.maskChecks. Skin color warnings compare warm sample hues and are a review aid.",
+    "joint": "raw.aiDenoise.domain:joint opts into edge-aware joint denoising and demosaicing without Apple RAW. Requires uncompressed 16-bit strip Bayer DNG, standard RGB planes, ColorMatrix and AsShotNeutral, no crop. Optional raw.wbGains:[r,g,b], profileKelvin (matrix interpolation, default 6504), exposure -5..5. Full sensor even in proxy mode."
   }
 }

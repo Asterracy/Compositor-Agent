@@ -16,7 +16,9 @@ Use `compositor capabilities` on the installed machine for the current protocol.
 | Projects | Reads versions 1–14, writes 14 | v14 sRGB subset with PNG assets. No HDR assets, rich text or newer project extensions |
 | Retouch | Native kernels | CPU brush, clone, repair, distortion and filter implementations. Sampling and noise can differ |
 
-Both platforms create 8-bit stamps and most baked effects. Use a named stamp before painting on a deep source. A 16-bit export cannot restore precision lost in an earlier step. JPEG flattens transparency onto white. RAW orientation, color, highlight recovery and supported camera compression can differ. Compare previews on the target machine. Keep a flattened PNG or TIFF alongside editable projects. The exchange suite checks an editable masked invert, not arbitrary documents. See the detailed [Windows operation matrix](windows.md).
+The development Mac renderer adds [float photo recipes](photo.md). Check `capabilities.photo`. The released 2.0 Beta 1 predates this extension. Windows remains on the document renderer. On Mac, both renderers also accept range and gradient masks, Blend If, portrait masks, six color curves, mixers and scope requests in this source tree. The photo graph uses extended linear Display P3 float32 through development, filters, retouching and blending. Output to EXR for a linear HDR master. A photo-mode v14 export contains a single 16-bit sRGB snapshot.
+
+In the document renderer, both platforms create 8-bit stamps and most baked effects. Use a named stamp before painting on a deep source. A 16-bit export cannot restore precision lost in an earlier step. JPEG flattens transparency onto white. RAW orientation, color, highlight recovery and supported camera compression can differ. Compare previews on the target machine. Keep a flattened PNG or TIFF alongside editable projects. The exchange suite checks an editable masked invert, not arbitrary documents. See the detailed [Windows operation matrix](windows.md).
 
 ## Test scope
 

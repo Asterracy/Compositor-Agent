@@ -48,10 +48,12 @@ def capabilities():
         "ok": True, "version": VERSION, "agentVersion": "2.0", "recipeVersion": schema["version"],
         "platform": sys.platform, "engineAvailable": ENGINE.is_file(), "projectFormat": 14,
         "commands": [line.split()[0] for line in HELP.splitlines() if line.startswith("  ")],
-        "operations": list(schema["ops"]), "adjustments": list(schema["adjustments"]),
+        "operations": list(schema["ops"]) + (schema["mac"]["operations"] if mac else []), "adjustments": list(schema["adjustments"]),
         "exports": ["comp","png","jpg","png16","tiff","tiff16","pdf","exr"],
         "masks": ["ellipse","rect","polygon","file","clear","colorRange","wand","sky"] +
-                 (["person","face","skin","object","subject"] if mac else []),
+                 (["person","face","skin","object","subject"] + schema["mac"]["masks"] if mac else []),
+        "photo": schema["mac"]["photo"] if mac else None,
+        "blendIf": mac, "scopes": schema["mac"]["scopes"] if mac else [],
         "limits": {"steps":256, "regions":32, "masks":32, "sources":32, "preview":[1,4096],
                    "proxy":[256,4096]},
         "raw": {"decoder":"Apple Core Image" if mac else "LibRaw",
@@ -107,6 +109,18 @@ def path(value, base):
         raise ValueError("Expected a regular file or .comp package")
     return str(p)
 
+def resolve_paths(value, resolve):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key == "path":
+                value[key] = resolve(item)
+            else:
+                resolve_paths(item, resolve)
+    elif isinstance(value, list):
+        for item in value:
+            resolve_paths(item, resolve)
+
+
 def prepare(spec, base):
     if not isinstance(spec, dict) or any(key.startswith("_") for key in spec):
         raise ValueError("Expected a recipe object")
@@ -119,9 +133,7 @@ def prepare(spec, base):
     for i, s in enumerate(spec.get("steps", [])):
         if not isinstance(s, dict):
             raise ValueError("Expected an object at step " + str(i))
-        for entry in (s, s.get("mask")):
-            if isinstance(entry,dict) and "path" in entry:
-                entry["path"] = path(entry["path"],base)
+    resolve_paths(spec, lambda x: path(x,base))
     return spec
 
 class EngineError(Exception):
@@ -145,7 +157,44 @@ def save(directory, name, obj):
         json.dump(obj, f, ensure_ascii=False, indent=2, allow_nan=False)
         f.write("\n")
 
-def render(spec, directory, mode="run"):
+def adaptive_matches(report):
+    return {node["id"]:node["match"] for node in report.get("nodes",[])
+            if "id" in node and "plan" in node.get("match",{})}
+
+def matched_recipe(spec, matches):
+    # Freeze only automatic matches. Flatten the selected version so replay
+    # cannot reintroduce removed reference paths through a history patch.
+    def patch(base, changes):
+        out = dict(base)
+        for key, value in changes.items():
+            if value is None:
+                out.pop(key, None)
+            elif isinstance(value,dict) and isinstance(base.get(key),dict):
+                out[key] = patch(base[key], value)
+            else:
+                out[key] = value
+        return out
+    options = dict(spec["photo"])
+    options.pop("cacheFrom",None)
+    history = options.pop("history",[])
+    version = options.pop("version",len(history))
+    steps = list(spec["steps"])
+    frozen = dict(spec,steps=steps,photo=options)
+    ids = {s.get("id",f"node-{i+1}"):i for i,s in enumerate(steps)}
+    for change in history[:version]:
+        if change["node"] == "source":
+            frozen = patch(frozen,change["changes"])
+        else:
+            i = ids[change["node"]]
+            steps[i] = patch(steps[i],change["changes"])
+    for node, result in matches.items():
+        i = ids[node]
+        steps[i] = {k:v for k,v in steps[i].items()
+                    if k not in ("anchor","references","color","tone","texture","skin")}
+        steps[i]["plan"] = result["plan"]
+    return frozen
+
+def render(spec, directory, mode="run", anchors=None):
     request = dict(spec)
     if "exports" in spec:
         formats = spec["exports"]
@@ -166,9 +215,24 @@ def render(spec, directory, mode="run"):
             if field == "regions" and not all(isinstance(r, list) and len(r) == 4
                     and all(type(n) is int and 0 <= n <= 30000 for n in r) and min(r[2:]) > 0 for r in values):
                 raise ValueError("Invalid replay region")
-    if spec.get("steps") and "input" in spec:
+    if (spec.get("steps") or "photo" in spec) and "input" in spec:
         request.setdefault("assess",True)
+    # One set of reference measurements per batch. Never modify recipe.json.
+    reusable = anchors is not None and isinstance(spec.get("photo"),dict) and not spec["photo"].get("history")
+    if reusable and anchors:
+        request["steps"] = list(spec.get("steps",[]))
+        for i, step in enumerate(request["steps"]):
+            key = step.get("id",f"node-{i+1}")
+            if key in anchors and step.get("op") == "match" and "references" in step:
+                node = dict(step,anchor=anchors[key])
+                del node["references"]
+                request["steps"][i] = node
     result = engine(request,"run",directory)
+    matches = adaptive_matches(result)
+    if matches:
+        save(directory,"matched.json",matched_recipe(spec,matches))
+        if reusable:
+            anchors.update({k:v["anchor"] for k,v in matches.items()})
     if mode == "proxy" and (spec.get("regions") or spec.get("sources")):
         result.setdefault("warnings", []).append("Regions and sources are deferred to full replay.")
     save(directory,"recipe.json",spec)
@@ -262,17 +326,29 @@ def main(args):
                 jobs.append((label,dict(spec,steps=spec.get("steps",[])+extra)))
         def group(directory):
             summary = []
+            anchors = {} if cmd=="batch" else None
+            reviewed = []
             for i,(label,job) in enumerate(jobs):
                 child = directory/f"{i:03}"
                 child.mkdir()
                 try:
-                    item = render(prepare(job,base),child,"proxy" if draft_group else "run")
+                    item = render(prepare(job,base),child,"proxy" if draft_group else "run",anchors)
                 except (OSError, ValueError) as exc:
                     raise EngineError({"ok":False, "job":i, "error":str(exc)}) from exc
                 except EngineError as exc:
                     exc.detail["job"] = i
                     raise
                 summary.append({"label":label,"directory":child.name,"stats":item["stats"],"warnings":item["warnings"],"quality":item.get("quality")})
+                matches = adaptive_matches(item)
+                if matches:
+                    summary[-1]["matches"] = {k:{field:v[field] for field in ("exposureDelta","reviewScore","flags")}
+                                               for k,v in matches.items()}
+                    flags = sorted({flag for value in matches.values() for flag in value["flags"]})
+                    reviewed.append({"label":label, "directory":child.name,"flags":flags,
+                                     "score":max(value["reviewScore"] for value in matches.values())})
+            if reviewed:
+                save(directory,"consistency.json",{"anchors":anchors,"photos":reviewed,
+                     "review": sorted([row for row in reviewed if row["flags"]],key=lambda row:-row["score"])})
             if len(summary) <= 20:
                 # Use Compositor itself to assemble the numbered contact sheet.
                 columns = min(3,len(summary))

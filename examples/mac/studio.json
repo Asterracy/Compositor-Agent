@@ -1,0 +1,26 @@
+{
+  "photo": {"output": "displayP3", "proof": "sRGB"},
+  "canvas": {"width": 768, "height": 432, "rgba": [0.026, 0.069, 0.15, 1]},
+  "steps": [
+    {"id": "sky", "op": "exposure", "exposure": 2.8,
+     "mask": {"kind": "linearGradient", "start": [0, 280], "end": [0, -110]}},
+    {"id": "horizon", "op": "channelMixer", "matrix": [[1.2,0,0],[0,1,0],[0,0,0.55]], "bias": [0.84,0.17,0],
+     "mask": {"kind": "radialGradient", "center": [514, 286], "radii": [700, 230]}},
+    {"id": "sun", "op": "exposure", "exposure": 3,
+     "mask": {"kind": "radialGradient", "center": [514, 244], "radii": [34, 34], "inner": 0.98}},
+    {"id": "water", "op": "logWheels", "midtones": [-1.6,-0.5,0.3], "highlights": [-2,-0.8,0.1],
+     "mask": {"kind": "linearGradient", "start": [0, 285], "end": [0, 288]}},
+    {"id": "light", "op": "exposure", "exposure": 0.75,
+     "mask": {"kind": "combine", "mode": "intersect", "masks": [
+       {"kind": "radialGradient", "center": [514, 292], "radii": [76, 224]},
+       {"kind": "linearGradient", "start": [0, 285], "end": [0, 290]}]},
+     "blendIf": {"underlying": [0.08,0.24,0.85,1]}},
+    {"id": "palette", "op": "colorCurves", "lumaVsSat": [[0,0.5],[0.45,1.07],[0.92,0.82],[1,0.5]]},
+    {"id": "print", "op": "film", "halation": 0.18, "bloom": 0.09, "grain": 0.14, "seed": 23},
+    {"id": "display", "op": "toneMap", "knee": 0.7}
+  ],
+  "assess": true,
+  "masks": ["light"],
+  "scopes": ["waveform", "parade", "vectorscope", "falseColor", "gamut", "histogram"],
+  "exports": ["png16", "exr"]
+}

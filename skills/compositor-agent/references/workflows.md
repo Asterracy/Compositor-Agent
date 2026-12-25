@@ -30,6 +30,21 @@ C batch batch.json delivery a.jpg b.jpg applies it to both photos. C proxy-batch
 {"input":"photo.jpg","exports":["jpg"],"variants":{"base":[],"warm":[{"op":"camera","temperature":6}],"mono":[{"op":"bw"}]}}
 ```
 
+## Mac float photo mode
+
+Check that capabilities.photo lists the required filters. The tagged 2.0 Beta 1 predates this development extension. Use the installed schema for exact options. Float camera supports a subset of document controls. Unsupported fields are errors. Start with a small local adjustment and request the selection and scopes.
+
+```json
+{"input":"original.NEF","photo":{"output":"displayP3","proof":"sRGB"},
+ "steps":[{"id":"lift","op":"exposure","exposure":0.25,
+           "mask":{"kind":"luminanceRange","range":[0.15,0.55],"smoothness":0.12}}],
+ "masks":["lift"],"scopes":["waveform","vectorscope","gamut"],"exports":["tiff16"]}
+```
+
+Use proxy for supported RAW development, preview for other inputs or geometry changes. Check asShot.aiDenoise.domain when requested. Direct NEF uses Apple demosaicing before linear RGB noise reduction. Require a compatible Bayer DNG for joint reconstruction. Do not fetch models or move originals without consent. Review face counts, fine edges and named masks. For an HDR master render exr before toneMap. Ordinary comp exports in this mode are single sRGB snapshots. Keep recipe.json and inputs for editable replays.
+
+For series, add a match node with references as an array of path objects. Run batch on a template with photo and no input. Review consistency.json and compare.png. Save the per-image matched.json for tuning the fixed plan independently of the reference files. Check quality.flags, outputChecks, all warnings and a few 100% regions.
+
 ## Review and recovery
 
 Check before and after at equal sample sizes. Look at quality.flags, clipping, channel loss, edge change and mask coverage. Inspect highlights and dark detail using final-grid regions. Reduce exposure or contrast for new clipping. Compare the full image and 100% detail before aggressive sharpening. Flags are review hints.

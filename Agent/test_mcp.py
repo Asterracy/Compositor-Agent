@@ -22,14 +22,25 @@ async def test():
                 assert not (await client.call_tool("inspect_document",{"path":"test/result.comp","layers_only":True})).isError
                 out=await client.call_tool("edit_document",{"recipe":recipe,"output":"../bad"})
                 assert out.isError
+                paths = ["test/result.png","test/preview.png"]
+                group = await client.call_tool("edit_document",{"mode":"batch","recipe":{"steps":[]},
+                                              "output":"series","inputs":paths})
+                assert not group.isError and group.content[1].type=="image", group
+                assert (Path(root)/"series"/"001"/"report.json").is_file()
                 for request in [
+                    {"mode":"batch","output":"bad","recipe":{"steps":[]}},
+                    {"mode":"batch","output":"bad","inputs":[*paths,"../outside.png"],"recipe":{"steps":[]}},
+                    {"mode":"batch","output":"bad","inputs":paths,"recipe":{"photo":{"cacheFrom":{"path":"../private"}}}},
+                    {"mode":"run","output":"bad","inputs":paths,"recipe":recipe},
                     {"mode":"run","output":"test","recipe":recipe},
                     {"mode":"run","output":"test/result.comp/bad","recipe":recipe},
                     {"mode":"variants","output":"bad","recipe":dict(recipe,variants={"a":[{"op":"place","path":"../outside.png"}]})},
-                    {"output":"bad","recipe":dict(recipe,steps=[{"op":"invert","mask":{"kind":"file","path":"../outside.png"}}])}
+                    {"output":"bad","recipe":dict(recipe,steps=[{"op":"invert","mask":{"kind":"file","path":"../outside.png"}}])},
+                    {"output":"bad","recipe":dict(recipe,steps=[{"op":"invert","mask":{"kind":"combine","masks":[
+                        {"kind":"rect"},{"kind":"file","path":"../outside.png"}]}}])}
                 ]:
                     denied = await client.call_tool("edit_document", request)
                     assert denied.isError and not (Path(root)/"bad").exists()
-                print("MCP stdio OK: discovery, reference, save, image, inspect, path refusal")
+                print("MCP stdio OK: discovery, reference, save, image, inspect, batch, path refusal")
 
 asyncio.run(asyncio.wait_for(test(), timeout=120))

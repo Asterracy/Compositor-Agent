@@ -26,7 +26,9 @@ The default help display is for humans. Machine commands print one JSON object t
 {"input":"photo.jpg","before":true,"steps":[{"op":"camera","exposure":0.2,"highlights":-15}],"exports":["comp","jpg"]}
 ```
 
-Use exactly one of input or canvas with integer width and height. Put sensor settings under raw only for a RAW file. Steps run in order, referencing unique layer names or IDs. The grid starts at the upper left, except normalized camera guides which start at the lower left. Up to 256 steps and 32 each of sources, regions or masks. Use capabilities and validate together. The [platform table](platforms.md) covers differences.
+For the opt-in [Mac float renderer](photo.md), add `"photo":{}` and consult the version-specific `capabilities.photo.filters` and `schema.photo`. Its default export is png16. Steps are graph nodes. Preserve `recipe.json`, the inputs and all linked assets to re-edit. Use `scopes` to request waveform, parade, vectorscope, falseColor, gamut and histogram. See the [source examples](../examples/mac).
+
+In the document renderer, use exactly one of input or canvas with integer width and height. Put sensor settings under raw only for a RAW file. Steps run in order, referencing unique layer names or IDs. The grid starts at the upper left, except normalized camera guides which start at the lower left. Up to 256 steps and 32 each of sources, regions or masks. Use capabilities and validate together. The [platform table](platforms.md) covers differences.
 
 Each group either publishes as a whole or fails. Read index.json for the mapping from labels to numbered directories, and compare.png for up to 20 jobs. A single run saves recipe.json, report.json, preview.png and the selected exports. Default exports are comp and png. Use [] for a comparison. Explicitly request before, assess, regions, sources and masks for review. Inspect report.quality.flags alongside clipping, edge change and visible detail. A change in geometry limits comparability.
 

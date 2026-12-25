@@ -51,9 +51,9 @@ Use `claude mcp remove --scope local compositor` to remove this local connection
 | --- | --- | --- |
 | recipe_reference | optional section, default schema | Full reference, a section such as camera, or capabilities |
 | inspect_document | path, optional layers_only | Dimensions, layers, stats or just project metadata |
-| edit_document | recipe, output, mode | JSON plus a preview or comparison image when at most 4 MB |
+| edit_document | recipe, output, mode, optional inputs | JSON plus a preview or comparison image when at most 4 MB |
 
-The adapter accepts preview, run, proxy, variants and proxy-variants. Use a relative project path for each input, mask, placement and output. Batch and validation are CLI commands. Client image handling is a privacy boundary. The renderer works locally but previews, file names and report paths can go to a model through the client. Use only trusted clients, workspaces and recipes.
+The adapter accepts preview, run, proxy, variants, proxy-variants, batch and proxy-batch. Supply a nonempty list of project-relative file names in `inputs` for batch modes and omit input and canvas in that recipe. Use a relative project path for each input, mask, profile, placement and output. Use the CLI for validation. Check the local capabilities and schema before using [photo tools](photo.md) from a development build. Client image handling is a privacy boundary. The renderer works locally but previews, file names and report paths can go to a model through the client. Use only trusted clients, workspaces and recipes.
 
 Example edit_document arguments
 

@@ -6,6 +6,8 @@
 
 <!-- 由本地会话在此插入已制作完成的 29 秒项目宣传片及封面。 -->
 
+**Mac 开发预览版**的[浮点摄影指南](docs/photo.zh-CN.md)从一张无需素材的日落开始，介绍 RAW 显影、无损节点、人像精修、组照匹配和 HDR 合并。请用当前源码构建，并查看 `capabilities.photo`。下方的 2.0 Beta 下载版尚未包含这些工具。
+
 ## 直接把这段话发给 Agent
 
 > 帮我安装 https://github.com/Asterracy/Compositor-Agent 。识别我的系统，下载并校验 2.0 Beta 的 CLI，运行 doctor 和 capabilities，再用自带示例在新目录里做一次修图，给我看结果。保留现有全局配置。

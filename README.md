@@ -6,6 +6,8 @@
 
 <!-- Insert the approved 29-second project film and cover here when the assets are available. -->
 
+**Mac development preview.** The [float photo guide](docs/photo.md) walks through a self-contained sunset, RAW development, editable node graphs, retouching, batch matching and HDR. Build from this checkout and check `capabilities.photo`. The release downloads below predate these tools.
+
 ## Start with a conversation
 
 Give your agent this prompt

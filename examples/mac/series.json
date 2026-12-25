@@ -1,0 +1,9 @@
+{
+  "photo": {"output": "sRGB"},
+  "steps": [
+    {"id": "look", "op": "match",
+     "references": [{"path": "reference-1.jpg"}, {"path": "reference-2.jpg"}, {"path": "reference-3.jpg"}],
+     "tone": 0.8, "color": 0.8, "texture": 0.35, "skin": "protect"}
+  ],
+  "before": true, "scopes": ["vectorscope"], "exports": ["jpg"]
+}

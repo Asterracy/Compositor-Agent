@@ -228,7 +228,7 @@ mcp==1.30.0 \
     --hash=sha256:445414625fce5c295faa505bb11bacece661ab6f4028d57c935db57820b7a3e4 \
     --hash=sha256:666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0
     # via -r test-requirements.in
-numpy==2.3.2 ; sys_platform == "win32" \
+numpy==2.3.2 \
     --hash=sha256:07b62978075b67eee4065b166d000d457c82a1efe726cce608b9db9dd66a73a5 \
     --hash=sha256:087ffc25890d89a43536f75c5fe8770922008758e8eeeef61733957041ed2f9b \
     --hash=sha256:092aeb3449833ea9c0bf0089d70c29ae480685dd2377ec9cdbbb620257f84631 \
@@ -306,7 +306,7 @@ numpy==2.3.2 ; sys_platform == "win32" \
     # via
     #   -r test-requirements.in
     #   openexr
-openexr==3.3.5 ; sys_platform == "win32" \
+openexr==3.3.5 \
     --hash=sha256:05b53ee5db9147137c904c4b68e0bf0509b678be5103c3d663dc95794904c1c7 \
     --hash=sha256:06e6c989c54aedcb8592b2033cd2ef2ea9631b6109aa30d27f5b22ad501a4ca7 \
     --hash=sha256:0753db4dbd08e59e7e342c994dea34ca3f0e3eb2095e192ba5c954155fd090f9 \

@@ -121,13 +121,16 @@ extension DocumentJob {
         let exporter = ImageExporter.shared
         let side = try f.dimension("preview",1200)
         guard side <= 4096 else { throw Problem("preview exceeds 4096") }
-        let formats = try f.take("exports",["comp","png"])
+        let formats = try f.take("exports",f.has("photo") ? ["png16"] : ["comp","png"])
         let supported = ["png","png16","jpg","tiff","tiff16","pdf","comp","exr"]
         guard Set(formats).isSubset(of:supported), Set(formats).count == formats.count else { throw Problem("Unknown or duplicate export format") }
         let quality = try f.number("quality",0.94,0...1)
         let regions: [[Int]] = try f.take("regions",[])
         let compare = try f.take("before",false)
         let assess = try f.take("assess",compare)
+        let review = try PhotoReview(f)
+        var baseline:Object?
+        var baselineImage:PhotoBuffer?
         let masks: [String] = try f.take("masks",[])
         guard masks.count <= 32 else { throw Problem("At most 32 masks") }
         if f.has("_proxy") {
@@ -139,6 +142,12 @@ extension DocumentJob {
         guard sources.count <= 32 else { throw Problem("At most 32 source layers") }
         guard let steps = (f.rest.removeValue(forKey:"steps") ?? []) as? [Object], steps.count <= 256,
               regions.count <= 32 else { throw Problem("Expected up to 256 step objects and 32 regions") }
+        if f.has("photo") {
+            let photo = try PhotoJob(job:job,options:f.child("photo"),review:review,
+                                     dir:mode == "run" ? dir : nil,side:side,masks:masks,source:f,steps:steps)
+            return try await photo.run(f,formats:formats,quality:quality,regions:regions,
+                                       sources:sources,compare:compare,assess:assess)
+        }
         try await job.open(f)
         try f.finish()
         var info: Object = ["ok":true,"agentVersion":"2.0","engine":"Compositor 1.5.3","projectFormat":ProjectManifest.current]
@@ -147,7 +156,13 @@ extension DocumentJob {
             job.warnings.append("Draft RAW preview only. Replay recipe.json with run for full resolution.")
         }
         if mode == "run" && (compare || assess) {
-            info["before"] = try await job.preview(exporter.render(job.snapshot),side,compare ? dir.appendingPathComponent("before.png") : nil)
+            let original = try await exporter.render(job.snapshot)
+            info["before"] = try await job.preview(original,side,compare ? dir.appendingPathComponent("before.png") : nil)
+            if assess {
+                let sample = try PhotoReview.sample(original.image,side:side)
+                baselineImage = sample
+                baseline = try await review.measure(sample)
+            }
         }
         for (i,item) in steps.enumerated() {
             step = i
@@ -171,7 +186,9 @@ extension DocumentJob {
             guard let mask = job.snapshot.masks[layer.id] else { throw Problem("No mask for "+name) }
             let sample = try GuidedMatte.levels(of:mask.image,width:min(512,mask.image.width),height:min(512,mask.image.height))
             let coverage = sample.reduce(0.0){ $0+Double($1) }/Double(sample.count)
-            maskReport.append(["layer":name,"file":"selection-\(i).png","coverage":coverage,"width":mask.image.width,"height":mask.image.height])
+            maskReport.append(["layer":name,"file":"selection-\(i).png", "coverage":coverage,
+                "edgeCheck":PhotoReview.maskQuality(sample,width:min(512,mask.image.width),height:min(512,mask.image.height)),
+                "width":mask.image.width,"height":mask.image.height])
             if mode == "run" {
                 try await exporter.pngData(ExportRaster(image:mask.image)).write(to:dir.appendingPathComponent("selection-\(i).png"),options:.withoutOverwriting)
             }
@@ -198,6 +215,13 @@ extension DocumentJob {
             info["quality"] = job.assessment(before,after)
         }
         guard mode == "run" else { return info }
+        if assess || !review.requested.isEmpty {
+            let analysis = try await review.measure(PhotoReview.sample(raster.image,side:side),writing:dir,reference:baselineImage)
+            var report = review.assess(baseline,analysis,info["quality"] as? Object)
+            PhotoReview.addMaskChecks(maskReport.compactMap { $0["edgeCheck"] as? Object },to:&report)
+            info["quality"] = report
+        }
+        var outputs:Object = [:]
         for (i,r) in regions.enumerated() {
             guard let crop = raster.image.cropping(to:CGRect(x:r[0],y:r[1],width:r[2],height:r[3])) else { throw ExportError.render }
             try await exporter.pngData(ExportRaster(image:crop)).write(to:dir.appendingPathComponent("region-\(i).png"),options:.withoutOverwriting)
@@ -226,11 +250,10 @@ extension DocumentJob {
             }
             try data.write(to:url,options:.withoutOverwriting)
             if format != "pdf" {
-                guard let source = CGImageSourceCreateWithData(data as CFData,nil),
-                      let image = CGImageSourceCreateImageAtIndex(source,0,nil), image.width == job.width,
-                      image.height == job.height, !format.hasSuffix("16") || image.bitsPerComponent == 16 else { throw ExportError.encode }
+                outputs[format] = try PhotoReview.inspect(data,width:job.width,height:job.height,format:format)
             }
         }
+        if !outputs.isEmpty { info["outputChecks"] = outputs }
         return info
     }
 }
