@@ -60,6 +60,11 @@ CPNoiseStats cp_blind(float *plane, int32_t width, int32_t height, int32_t pitch
 int32_t cp_bayer(uint8_t *file, size_t bytes, CPNoise config, CPNoiseStats *stats);
 void cp_super(CPImage src, CPImage out, float strength);
 
+void cp_lens(CPImage src, CPImage dst, const float *coefficients, float crop, float zoom);
+int32_t cp_calibrate(CPImage src, const float *points, int32_t n, float radius, float ridge, float *result);
+int32_t cp_profile(const uint8_t *bytes, size_t length, float kelvin, int32_t matrixOnly, float *matrix);
+int32_t cp_relative(const float *base, const float *profile, float *adjustment);
+
 #ifdef __cplusplus
 }
 #endif

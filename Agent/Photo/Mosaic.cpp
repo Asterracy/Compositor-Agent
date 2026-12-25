@@ -102,3 +102,51 @@ int32_t cp_bayer(uint8_t *file,size_t bytes,CPNoise q,CPNoiseStats *stats) {
         return 1;
     } catch(const Unsupported &) { return 0; }
 }
+
+// ColorMatrix tags from a standalone DCP or a DNG. Matrix-only projection is
+// explicit when a profile also specifies a look, forward matrix or tone curve.
+int32_t cp_profile(const uint8_t *bytes,size_t length,float kelvin,int32_t matrixOnly,float *matrix) {
+    try {
+        if(length<8 || bytes[0]!=bytes[1] || (bytes[0]!='I' && bytes[0]!='M')) return 0;
+        TIFF t{const_cast<uint8_t *>(bytes),length,bytes[0]=='I'};
+        uint32_t magic=t.u16(2);
+        if(magic!=42 && magic!=0x4352) return 0;
+        auto dir=t.u32(4);
+        for(int key:{50938,50939,50940,50964,50965,50982,51109})
+            if(!matrixOnly && t.tag(dir,key)) return -1;
+        auto readMatrix=[&](size_t tag,int i) {
+            if(!tag || t.u16(tag+2)!=10 || t.u32(tag+4)!=9) throw Unsupported{};
+            size_t pos=size_t(t.u32(tag+8))+i*8;
+            double den=int32_t(t.u32(pos+4));
+            if(!den) throw Unsupported{};
+            double v=int32_t(t.u32(pos))/den;
+            if(std::abs(v)>16) throw Unsupported{};
+            return float(v);
+        };
+        auto temperature=[](int id) -> float {
+            switch(id) {
+            case 17: case 3: return 2856;
+            case 18: return 4874;
+            case 19: return 6774;
+            case 20: case 1: case 4: return 5503;
+            case 21: case 9: return 6504;
+            case 22: case 10: return 7504;
+            case 23: return 5003;
+            case 24: return 3200;
+            default: throw Unsupported{};
+            }
+        };
+        auto first=t.tag(dir,50721),second=t.tag(dir,50722);
+        float k=0;
+        if(second) {
+            float a=temperature(t.scalar(dir,50778)),b=temperature(t.scalar(dir,50779));
+            if(a==b || kelvin<=0) return 0;
+            k=photo::clamp((1/kelvin-1/a)/(1/b-1/a));
+        }
+        for(int i=0;i<9;i++) {
+            matrix[i]=readMatrix(first,i);
+            if(second) matrix[i]=photo::mix(matrix[i],readMatrix(second,i),k);
+        }
+        return second ? 2 : 1;
+    } catch(const Unsupported &) { return 0; }
+}

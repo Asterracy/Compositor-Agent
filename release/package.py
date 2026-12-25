@@ -94,7 +94,7 @@ def assemble():
             z.extractall(stage)
         shutil.copyfile(build / "package/Sources.zip", out / (base + "-sources.zip"))
     else:
-        for name in ["engine","CameraRawTables.bin","CameraRawShadows.bin"]:
+        for name in ["engine","CameraRawTables.bin","CameraRawShadows.bin","NikonZ.json","COPYING.CC_BY-SA_3.0"]:
             shutil.copy2(root / "bin" / name, stage)
     for name in ["cli.py", "server.py", "schema.json", "VERSION"]:
         shutil.copyfile(root / "Agent" / name, stage / name)

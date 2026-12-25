@@ -115,6 +115,17 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(info["nodes"][0]["denoise"]["domain"],"linearRGB")
         self.assertEqual((info["width"],info["height"]),(512,192))
 
+    def test_lens(self):
+        info = self.render([dict(op="lensProfile",lens="NIKKOR Z 24-120mm f/4 S",focal=35,aperture=5.6),
+                            dict(op="cameraProfile",matrix=np.eye(3).tolist(),matrix2=np.eye(3).tolist())],photo={})
+        profile = info["nodes"][0]["profile"]
+        self.assertEqual(len(profile["coefficients"]),12)
+        self.assertTrue(profile["tca"])
+        self.assertTrue(profile["vignetting"])
+
+    def test_calibration_failure(self):
+        self.render([dict(op="calibrate",samples=[dict(at=[20,20],sRGB=[.1,.1,.1])]*4)],photo={},fail=True)
+
     def test_graph(self):
         steps = [dict(id="left",op="exposure",exposure=1),
                  dict(id="right",op="exposure",inputNode="source",exposure=-1),

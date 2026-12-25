@@ -159,6 +159,22 @@ static void denoise() {
     near(mean/4,.3f);
 }
 
+static void optics() {
+    Image f(3,1),out(3,1);
+    f.set(0,0,{1,0,0}); f.set(1,0,{0,1,0}); f.set(2,0,{0,0,1});
+    float points[]={0,0,1,0,0,1,0,0,1,0,2,0,0,0,1};
+    float m[12]{};
+    assert(cp_calibrate(f.frame,points,3,0,0,m));
+    near(m[0],.822462f); near(m[4],.966806f); near(m[8],.91052f);
+    float a[9]{};
+    assert(cp_relative(m,m,a));
+    near(a[0],1); near(a[8],1);
+    float q[]={0,0,0,0,0,1,0,0,1,0,0,0};
+    cp_lens(f.frame,out.frame,q,1,1);
+    near(sample(out.frame,2,0).b,1);
+    near(sample(out.frame,1,0).g,1);
+}
+
 int main() {
     masks();
     grading();
@@ -166,5 +182,6 @@ int main() {
     develop();
     matte();
     denoise();
+    optics();
     std::puts("Photo kernels passed");
 }

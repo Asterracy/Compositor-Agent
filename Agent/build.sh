@@ -20,5 +20,5 @@ for file in Agent/Photo/*.cpp; do
 done
 swiftc "${flags[@]}" -lc++ -framework Accelerate -Osize -whole-module-optimization -num-threads 6 @"$tmp/list" "$tmp"/*.o -Xlinker -dead_strip -o "$tmp/engine"
 mkdir -p bin
-cp Compositor/Resources/*.bin bin/
+cp Compositor/Resources/*.bin Agent/Profiles/* bin/
 mv "$tmp/engine" bin/engine

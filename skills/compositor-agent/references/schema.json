@@ -263,7 +263,10 @@
         "mix",
         "extract",
         "aiDenoise",
-        "superResolution"
+        "superResolution",
+        "lensProfile",
+        "cameraProfile",
+        "calibrate"
       ],
       "output": [
         "sRGB",
@@ -303,6 +306,9 @@
     "cache": "photo.cacheMB 0..4096, default 0. Write a bounded photo.cache inside this output. To reuse trusted local buffers set photo.cacheFrom:{path} to a cache from the same engine. Input file contents, settings and parent changes invalidate descendants. Runs requesting mask files recompute nodes.",
     "extract": "Use mask to cut a transparent foreground. decontaminate 0..1, radius 1..128. Replaces alpha by alpha times mask. This cutout op takes no extra blend controls.",
     "aiDenoise": "Use raw.aiDenoise:{domain:auto/bayer/linear} or step op aiDenoise (linear). Self-supervised blind-spot MLP. Automatic Bayer on supported uncompressed 16-bit strip DNG, linear RGB after Apple demosaicing otherwise. amount 0.75, texture 0.8, color 0.6, banding/moire/sharpen 0 (all 0..1). sigma 0 auto or <=0.25. iterations 1..6. Check asShot.aiDenoise.domain and neuralCheckpoint.",
-    "superResolution": "Twofold non-generative, edge-directed reconstruction with per-footprint consistency. strength 0..1. Full resolution only."
+    "superResolution": "Twofold non-generative, edge-directed reconstruction with per-footprint consistency. strength 0..1. Full resolution only.",
+    "lensProfile": "Nikon Z Lensfun table or database:{path} matching NikonZ.json. lens, focal mm, aperture default to EXIF. distance in metres defaults to 1000. Optional cropFactor, zoom 0.5..2 and distortion, vignetting, tca booleans. Disable Apple lens correction to avoid double application.",
+    "cameraProfile": "Apply a linear P3 matrix, optionally matrix2 and illuminants:[2856,6504], interpolated by reciprocal kelvin. Or path to a DCP with ColorMatrix1/2 relative to baseMatrix (XYZ to camera), baseProfile:{path} or the source DNG. kelvin defaults to RAW temperature or 6504. Explicit matrixOnly:true required for extra DCP transforms.",
+    "calibrate": "Supply samples:[{at:[x,y],sRGB:[r,g,b]}] with normalized targets, or corners:[TL,TR,BR,BL] of a 6x4 Classic chart in a flat view. radius 0..256 and regularization 0..1. Use nodes[].profile.matrix for later pictures."
   }
 }

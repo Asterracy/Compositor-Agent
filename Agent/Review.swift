@@ -46,7 +46,19 @@ extension DocumentJob {
         case "smartObject":
             guard row["path"] == nil, let steps = row["steps"] as? [Object] else { throw Problem("Use preview for placed objects") }
             row["steps"] = try steps.map(scaled)
-        case "autoLevels","aiDenoise","mix","toneMap","camera","levels","curves","exposure","hsl","bw","balance","invert","noise","grain",
+        case "calibrate":
+            if row["corners"] != nil {
+                row["corners"] = try Fields(row).points("corners",min:4).map { [$0.x*x,$0.y*y] }
+            }
+            if let samples = row["samples"] as? [Object] {
+                row["samples"] = try samples.map { data in
+                    var patch = data
+                    try coords("at",in:&patch)
+                    return patch
+                }
+            }
+            try scaleField("radius",scale,0,in:&row)
+        case "autoLevels","lensProfile","cameraProfile","aiDenoise","mix","toneMap","camera","levels","curves","exposure","hsl","bw","balance","invert","noise","grain",
              "gradient","lens","vignette","heal","select","remove","move","group","stamp": break
         case "set":
             let keys = ["x","y","w","h","rotation","flipX","flipY","effects"]

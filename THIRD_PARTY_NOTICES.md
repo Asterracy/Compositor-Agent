@@ -10,3 +10,8 @@ Compositor Agent is an independent project. The MIT grant in [LICENSE](LICENSE) 
 * The optional [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) is installed separately. Pillow, OpenEXR and NumPy are test dependencies. No model weights, user photographs or editor application are required.
 
 This software is provided without warranty. Review the corresponding licenses before redistributing a modified package.
+
+## Optional photo tools and data
+
+* The Mac camera package includes a separately licensed [Lensfun database](https://github.com/lensfun/lensfun/blob/4305b30012fc9fff7fe167dafd140116837be698/data/db/mil-nikon.xml) subset. Copyright Lensfun contributors. The Nikon Z entries were selected and converted to compact JSON by Agent/Tools/lenses.py. Both the original entries and this adapted dataset are under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). See COPYING.CC_BY-SA_3.0 alongside NikonZ.json. No Lensfun library code is bundled.
+* The optional [MediaPipe Selfie Multiclass model](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter#models) is supplied separately by Google. The helper downloads float32 version 1 only on explicit invocation, verifies its hash and leaves the external file with the user. No Google model or inference runtime is bundled. The optional local Bayer conversion script uses separately installed rawpy, NumPy and tifffile. Dependency versions are in the script.

@@ -125,7 +125,14 @@ extension PhotoJob {
         let needsBase = op == "mix" || opacity<1 || blend != 0 || spec != nil || gate != nil
         let result:PhotoBuffer
         var diagnostics:Object?
-        if op=="aiDenoise" {
+        if op=="lensProfile" {
+            let corrected = try lens(f,input)
+            result = corrected.0
+            diagnostics = corrected.1
+        } else if op=="cameraProfile" || op=="calibrate" {
+            result = needsBase ? try input.copy() : input
+            diagnostics = op=="calibrate" ? try Self.calibrate(f,result) : try profile(f,result)
+        } else if op=="aiDenoise" {
             let pass = try NoisePass(f,raw:false)
             result = needsBase ? try input.copy() : input
             diagnostics = try pass.run(result)
@@ -174,7 +181,7 @@ extension PhotoJob {
         }
         let output = try (needsBase ? input : result).checked()
         nodes.append(["name":name,"op":op,"opacity":opacity,"bits":32,"width":output.w,"height":output.h])
-        if let diagnostics { nodes[nodes.count-1]["denoise"] = diagnostics }
+        if let diagnostics { nodes[nodes.count-1][op == "aiDenoise" ? "denoise" : "profile"] = diagnostics }
         return output
     }
 }

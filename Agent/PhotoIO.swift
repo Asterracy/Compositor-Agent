@@ -140,7 +140,7 @@ extension PhotoBuffer {
             }
             job?.rawInfo = ["temperature":temp,"tint":tint,"developedTemperature":filter.neutralTemperature,
                 "supportsNoiseReduction":filter.isLuminanceNoiseReductionSupported,
-                "supportsLensCorrection":filter.isLensCorrectionSupported,"supportsHighlightRecovery":filter.isHighlightRecoverySupported,
+                "supportsLensCorrection":filter.isLensCorrectionSupported,"lensCorrection":filter.isLensCorrectionEnabled,"supportsHighlightRecovery":filter.isHighlightRecoverySupported,
                 "supportsColorNoiseReduction":filter.isColorNoiseReductionSupported,
                 "supportsMoireReduction":filter.isMoireReductionSupported,"boost":filter.boostAmount]
             if let noise {
