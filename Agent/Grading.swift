@@ -125,3 +125,50 @@ struct PhotoCube {
         guard n > 0, data.count == n*n*n*3, (0..<3).allSatisfy({domain[$0+3]-domain[$0] > 1e-6}) else { throw error }
     }
 }
+
+extension PhotoJob {
+    /// Re-evaluate only the current output's color dependencies on an RGB
+    /// lattice. A spatial operation has no faithful 3D LUT representation.
+    func exportCube(_ n:Int) async throws -> Object {
+        let allowed = Set(PhotoBuffer.grades+["camera","exposure","lumaMap","curves","toneMap","invert",
+                                               "bw","stamp","mix","cameraProfile","film"])
+        var used = Set([graph.output])
+        var steps = [Object]()
+        for step in graph.nodes.reversed() where used.contains(step.id) {
+            var item = step.item
+            let op = item["op"] as? String ?? ""
+            used.insert(step.input)
+            item["id"] = step.id
+            item["inputNode"] = step.input
+            if !step.enabled {
+                item = ["id":step.id,"inputNode":step.input,"op":"stamp"]
+            } else {
+                guard allowed.contains(op), item["mask"] == nil else {
+                    throw Problem("LUT export needs global color steps. Cannot bake \(step.id) (\(op)).")
+                }
+                if op=="film" {
+                    let f = Fields(item)
+                    for key in ["grain","bloom","halation"] {
+                        guard try f.number(key,1)==0 else { throw Problem("Set grain, bloom and halation to zero to bake film") }
+                    }
+                }
+                if let other = step.other { item["with"]=other; used.insert(other) }
+            }
+            steps.append(item)
+        }
+        let grid = try PhotoBuffer(n*n,n)
+        grid.withFrame { cp_lut_grid($0,Int32(n)) }
+        let task = try PhotoJob(job:DocumentJob(),options:Fields(["outputNode":graph.output]),review:review,
+                                dir:nil,side:side,masks:[],source:Fields([:]),steps:Array(steps.reversed()))
+        task.sourceURL = sourceURL
+        task.job.rawInfo = job.rawInfo
+        let baked = try await task.evaluate(grid,Data())
+        if let directory {
+            let path = directory.appendingPathComponent("grade.cube").path
+            guard baked.withFrame({ cp_lut_write($0,Int32(n),path) })==1 else {
+                throw Problem("Cannot write LUT. Check the grade for colors outside the supported range.")
+            }
+        }
+        return ["space":"displayP3","size":n,"order":"red-fastest","includesRaw":false]
+    }
+}

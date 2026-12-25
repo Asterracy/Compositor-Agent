@@ -280,6 +280,20 @@ class PhotoTests(unittest.TestCase):
         self.assertGreater(g,145)
         self.assertGreater(b,145)
 
+    def test_cube_export(self):
+        self.render([dict(op="exposure",exposure=-.5),dict(op="camera",saturation=15)],
+                    photo=dict(lutSize=33))
+        target = self.pixels()
+        cube = self.out/"grade.cube"
+        self.assertEqual(sum(1 for row in cube.read_text().splitlines() if row[0].isdigit() or row[0]=="-"),33**3)
+        self.out = self.root/"imported"
+        self.render([dict(op="lut3D",path=str(cube),strength=1)],photo={})
+        np.testing.assert_allclose(self.pixels(),target,atol=2)
+        self.out = self.root/"invalid"
+        self.render([dict(op="blur",radius=2)],photo=dict(lutSize=17),fail=True)
+        self.render([dict(op="film")],photo=dict(lutSize=17),fail=True)
+        self.render([dict(op="camera",mask=dict(kind="lights"))],photo=dict(lutSize=17),fail=True)
+
     def test_bad_grade(self):
         for item in [dict(op="channelMixer",matrix=[[1]]),
                      dict(op="colorCurves",hueVsHue=[[0,2],[360,3]]),

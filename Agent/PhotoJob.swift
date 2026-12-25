@@ -9,6 +9,7 @@ final class PhotoJob {
     let directory:URL?
     let side:Int
     let masks:[String]
+    let lutSize:Int?
     let output:PhotoSpace
     let proof:PhotoSpace?
     var review:PhotoReview
@@ -21,6 +22,8 @@ final class PhotoJob {
 
     init(job:DocumentJob,options:Fields,review:PhotoReview,dir:URL?,side:Int,masks:[String],
          source:Fields,steps:[Object]) throws {
+        lutSize = options.has("lutSize") ? try options.take("lutSize") : nil
+        if let lutSize, !(2...65).contains(lutSize) { throw Problem("Use lutSize 2...65") }
         graph = try PhotoGraph(steps,options,source)
         cache = try PhotoCache(options,dir)
         self.job=job; self.directory=dir; self.side=side; self.review=review; self.masks=masks
@@ -109,6 +112,7 @@ final class PhotoJob {
             if assess { baseline = try await review.measure(PhotoReview.sample(current.image(),side:side)) }
         }
         current = try await evaluate(current,sourceKey)
+        if let lutSize { info["lut"] = try await exportCube(lutSize) }
         if cache.active { info["cache"] = cache.summary }
         try cache.finish()
         info["graph"] = ["output":graph.output,"version":graph.version,"revisions":graph.revisions]

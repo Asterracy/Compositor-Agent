@@ -106,6 +106,9 @@ void cp_cylindrical(CPImage input, CPImage output, float focal);
 int32_t cp_stack(CPImage base, CPImage image, CPImage output, float *weights, CPHomography transform, CPStack settings);
 int32_t cp_normalize(CPImage output, const float *weights);
 
+void cp_lut_grid(CPImage image, int32_t n);
+int32_t cp_lut_write(CPImage image, int32_t n, const char *path);
+
 #ifdef __cplusplus
 }
 #endif

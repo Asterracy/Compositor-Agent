@@ -1,4 +1,5 @@
 #include "Pixel.hpp"
+#include <cstdio>
 using namespace photo;
 
 namespace {
@@ -118,4 +119,24 @@ void cp_cube(CPImage image,const float *lut,int32_t n,const float *domain,float 
         auto slice=[&](int k){ return mix(row(gi,k),row(gi+1,k),g-gi); };
         write(p,mix(a,linear(mix(slice(bi),slice(bi+1),b-bi)),strength));
     }
+}
+
+void cp_lut_grid(CPImage image,int32_t n) {
+    for(int b=0;b<n;b++) for(int g=0;g<n;g++) for(int r=0;r<n;r++) {
+        float *p=at(image,r+n*g,b);
+        p[3]=1;
+        write(p,linear(RGB{float(r),float(g),float(b)}*(1.f/(n-1))));
+    }
+}
+
+int32_t cp_lut_write(CPImage image,int32_t n,const char *path) {
+    if(image.w!=n*n || image.h!=n) return 0;
+    std::FILE *file=std::fopen(path,"wx");
+    if(!file) return 0;
+    bool ok=std::fprintf(file,"TITLE \"Compositor Agent - Display P3\"\nLUT_3D_SIZE %d\n",n)>0;
+    for(size_t i=0;ok && i<size(image);i++) {
+        RGB v=display(read(image.data+4*i));
+        ok=v.low()>=-64 && v.peak()<=64 && std::fprintf(file,"%.9g %.9g %.9g\n",v.r,v.g,v.b)>0;
+    }
+    return std::fclose(file)==0 && ok;
 }
