@@ -46,7 +46,8 @@
       "Luminosity"
     ],
     "mask": "Object in layer source pixels, canvas pixels for new adjustments. kind ellipse or rect requires x,y,width,height; feather 0..1000. kind file needs path to white-reveal grayscale image, stretched to fit. kind subject uses Vision on a pixel layer or the visible composite for adjustments. Optional invert bool. kind clear removes mask.",
-    "effects": "Optional effects object replaces style on a pixel, text or shape layer. Use {} to clear. Keys stroke, shadow, overlay, innerShadow, outerGlow, innerGlow with color #RRGGBB and opacity 0..1. stroke has size and inside. Shadows have angle, distance, blur. Glows have size."
+    "effects": "Optional effects object replaces style on a pixel, text or shape layer. Use {} to clear. Keys stroke, shadow, overlay, innerShadow, outerGlow, innerGlow with color #RRGGBB and opacity 0..1. stroke has size and inside. Shadows have angle, distance, blur. Glows have size.",
+    "blendIf": "Mac. Optional channel luma/red/green/blue/saturation. source and/or underlying [blackStart,blackEnd,whiteStart,whiteEnd] ordered 0..1. Multiplies the current mask. Use a full-canvas untransformed layer for underlying. Stored as a snapshot in .comp."
   },
   "ops": {
     "place": "path to a raster or RAW file, plus pixel layer options",
@@ -199,6 +200,23 @@
     "wand": "at [x,y], tolerance integer 0..255, contiguous bool, feather.",
     "object": "at [x,y], feather. Vision foreground instance.",
     "subject": "Optional advanced:true with refine 0..40, contrast 0..100, shift -10..10.",
-    "colorRange": "include and optional exclude arrays of [r,g,b] 0..255, fuzziness integer 0..200, feather."
+    "colorRange": "include and optional exclude arrays of [r,g,b] 0..255, fuzziness integer 0..200, feather.",
+    "luminanceRange": "Mac. range [low,high] in 0..1 display-encoded P3 luma, smoothness 0..1 outside each endpoint, default 0.1. saturationRange uses HSV saturation.",
+    "lights": "Mac. lights, darks or midtones, level 1..5. Larger levels narrow the selection.",
+    "linearGradient": "Mac. start and end [x,y], black to white. radialGradient uses center, radii [rx,ry], inner 0..1, clockwise rotation degrees. White center.",
+    "combine": "Mac. mode intersect (default), union or subtract. masks holds 2..32 child masks. Up to 8 levels. Each child supports invert."
+  },
+  "mac": {
+    "masks": [
+      "luminanceRange",
+      "saturationRange",
+      "lights",
+      "darks",
+      "midtones",
+      "linearGradient",
+      "radialGradient",
+      "combine"
+    ],
+    "operations": []
   }
 }

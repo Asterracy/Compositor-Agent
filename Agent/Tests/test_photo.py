@@ -1,0 +1,64 @@
+"""Exercise the actual macOS CLI. Only synthetic inputs, never a photo library."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+cli = Path(sys.argv.pop(1)).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]/"cli.py"
+
+
+class PhotoTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.source = self.root/"grey.png"
+        ramp = np.tile(np.arange(256,dtype=np.uint8),(96,1))
+        Image.fromarray(np.stack([ramp]*3,axis=2)).save(self.source)
+        self.out = self.root/"render"
+
+    def render(self, steps, *, fail=False, mode="run", **kwargs):
+        recipe = dict(input=str(self.source),steps=steps,exports=["png"])
+        recipe.update(kwargs)
+        args = [sys.executable,"-I",cli] if cli.suffix == ".py" else [cli]
+        result = subprocess.run([*args,mode,"-",self.out],input=json.dumps(recipe),encoding="utf-8",
+                                capture_output=True,timeout=180)
+        self.assertEqual(result.returncode==0,not fail,(result.stdout[-1500:],result.stderr[-1000:]))
+        info = json.loads(result.stdout)
+        self.assertEqual(info["ok"],not fail)
+        if fail:
+            self.assertFalse(self.out.exists())
+            self.assertFalse(list(self.root.glob(".compositor-*")))
+        return info
+
+    def pixels(self, name="result.png"):
+        with Image.open(self.out/name) as image:
+            return np.array(image.convert("RGB"),dtype=float)
+
+    def test_range(self):
+        gate = dict(underlying=[0,.2,.8,1])
+        mask = dict(kind="combine",mode="subtract",masks=[
+            dict(kind="luminanceRange",range=[.2,.8],smoothness=.1),
+            dict(kind="linearGradient",start=[0,16],end=[0,80])])
+        self.render([dict(op="exposure",exposure=1,name="local",mask=mask,blendIf=gate)],
+                    masks=["local"],exports=["comp","png"])
+        levels = self.pixels("selection-0.png")[:,:,0]
+        self.assertGreater(levels[8,110],250)
+        self.assertLess(levels[90,110],2)
+        self.assertLess(levels[:,10].max(),2)
+        self.assertAlmostEqual(levels[48,128],126,delta=4)
+
+    def test_invalid_masks(self):
+        for mask in [dict(kind="lights",level=6),dict(kind="linearGradient",start=[2,2],end=[2,2]),
+                     dict(kind="luminanceRange",range=[.8,.1]),dict(kind="combine",masks=[])]:
+            self.render([dict(op="invert",mask=mask)],fail=True)
+        self.render([dict(op="invert",blendIf=dict(source=[0,.5,.4,1]))],fail=True)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

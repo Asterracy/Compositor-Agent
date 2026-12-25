@@ -56,20 +56,17 @@ def edit_document(recipe: dict[str,Any], output: str, mode: Literal["preview","r
     """Use relative project paths. Write to a new folder and return a preview or comparison. Use recipe_reference for valid JSON."""
     if "input" in recipe:
         recipe["input"] = local(recipe["input"])
-    def resolve_steps(steps):
-        if not isinstance(steps,list):
-            raise ValueError("Steps must be an array")
-        for step in steps:
-            if not isinstance(step, dict):
-                raise ValueError("Expected step objects")
-            for entry in (step,step.get("mask")):
-                if isinstance(entry,dict) and "path" in entry:
-                    entry["path"] = local(entry["path"])
-    resolve_steps(recipe.get("steps",[]))
-    if not isinstance(recipe.get("variants", {}), dict):
-        raise ValueError("Expected a variant object")
-    for extra in recipe.get("variants",{}).values():
-        resolve_steps(extra)
+    def resolve_paths(value):
+        if isinstance(value,dict):
+            for key, item in value.items():
+                if key == "path":
+                    value[key] = local(item)
+                else:
+                    resolve_paths(item)
+        elif isinstance(value,list):
+            for item in value:
+                resolve_paths(item)
+    resolve_paths(recipe)
     dest = local(output)
     if (root/output).is_symlink():
         raise ValueError("Output must be a new directory")

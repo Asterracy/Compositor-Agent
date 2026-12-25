@@ -25,7 +25,8 @@ extension DocumentJob {
             if r["points"] != nil {
                 r["points"] = try Fields(r).points("points").map { [$0.x*x,$0.y*y] }
             }
-            try coords("at",in:&r)
+            for key in ["at","start","end","center","radii"] { try coords(key,in:&r) }
+            if let masks = r["masks"] as? [Object] { r["masks"] = try masks.map(region) }
             return r
         }
         guard let op = row["op"] as? String else { throw Problem("Missing op") }

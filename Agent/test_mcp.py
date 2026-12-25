@@ -26,7 +26,9 @@ async def test():
                     {"mode":"run","output":"test","recipe":recipe},
                     {"mode":"run","output":"test/result.comp/bad","recipe":recipe},
                     {"mode":"variants","output":"bad","recipe":dict(recipe,variants={"a":[{"op":"place","path":"../outside.png"}]})},
-                    {"output":"bad","recipe":dict(recipe,steps=[{"op":"invert","mask":{"kind":"file","path":"../outside.png"}}])}
+                    {"output":"bad","recipe":dict(recipe,steps=[{"op":"invert","mask":{"kind":"file","path":"../outside.png"}}])},
+                    {"output":"bad","recipe":dict(recipe,steps=[{"op":"invert","mask":{"kind":"combine","masks":[
+                        {"kind":"rect"},{"kind":"file","path":"../outside.png"}]}}])}
                 ]:
                     denied = await client.call_tool("edit_document", request)
                     assert denied.isError and not (Path(root)/"bad").exists()

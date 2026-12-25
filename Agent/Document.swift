@@ -141,11 +141,26 @@ final class DocumentJob {
         guard matches.count == 1 else { throw Problem("Expected one layer for '\(selector ?? "active")', found \(matches.count). Inspect names and UUIDs") }
         return matches[0]
     }
-    func mask(_ f: Fields, _ layer: ProjectLayerRecord) async throws -> CGImage {
-        let image = snapshot.images[layer.id]?.image
+    func mask(_ f: Fields, _ layer: ProjectLayerRecord, on supplied:CGImage? = nil) async throws -> CGImage {
+        let image = supplied ?? snapshot.images[layer.id]?.image
         let w = image?.width ?? width, h = image?.height ?? height
         let result: CGImage
         let kind = try f.take("kind","ellipse")
+        if PhotoRange.kinds.contains(kind) {
+            let base:CGImage
+            if let image { base = image }
+            else if layer.adjustment != nil {
+                var under = snapshot
+                let i = try index(layer.id.uuidString)
+                for j in i..<under.manifest.layers.count { under.manifest.layers[j].isVisible = false }
+                base = try await ImageExporter.shared.render(under,sixteenBit:true).image
+            } else { throw Problem("Range masks require pixels or an adjustment") }
+            f.rest["kind"] = kind
+            let levels = try await PhotoRange.make(f,on:PhotoBuffer(base)) { child in
+                try await self.mask(child,layer,on:base)
+            }
+            return try GuidedMatte.image(levels,width:w,height:h)
+        }
         switch kind {
         case "colorRange","subject","face","skin","sky","person","wand","object":
             let source: CGImage
@@ -392,6 +407,23 @@ final class DocumentJob {
             }
             layer.maskPlacement = nil
             layer.maskLinked = nil
+        }
+        if f.has("blendIf") {
+            let gate = try await blendMask(f.child("blendIf"),layer,at:i)
+            var result = gate
+            if let mask = snapshot.masks[layer.id]?.image {
+                guard layer.maskPlacement == nil, layer.maskEnabled != false,
+                      mask.width == gate.width, mask.height == gate.height else {
+                    throw Problem("Blend If needs an enabled mask on the same grid")
+                }
+                var a = try GuidedMatte.levels(of:gate,width:gate.width,height:gate.height)
+                let b = try GuidedMatte.levels(of:mask,width:mask.width,height:mask.height)
+                cp_combine(&a,b,b.count,1)
+                result = try GuidedMatte.image(a,width:gate.width,height:gate.height)
+            }
+            snapshot.masks[layer.id] = try LayerMask.asset(from:result)
+            layer.maskFile = "\(layer.id.uuidString).mask.png"
+            layer.maskEnabled = true
         }
         if f.has("maskEnabled") { layer.maskEnabled = try f.take("maskEnabled",true) }
         snapshot.manifest.layers[i] = layer

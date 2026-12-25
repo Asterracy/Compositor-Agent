@@ -48,10 +48,11 @@ def capabilities():
         "ok": True, "version": VERSION, "agentVersion": "2.0", "recipeVersion": schema["version"],
         "platform": sys.platform, "engineAvailable": ENGINE.is_file(), "projectFormat": 14,
         "commands": [line.split()[0] for line in HELP.splitlines() if line.startswith("  ")],
-        "operations": list(schema["ops"]), "adjustments": list(schema["adjustments"]),
+        "operations": list(schema["ops"]) + (schema["mac"]["operations"] if mac else []), "adjustments": list(schema["adjustments"]),
         "exports": ["comp","png","jpg","png16","tiff","tiff16","pdf","exr"],
         "masks": ["ellipse","rect","polygon","file","clear","colorRange","wand","sky"] +
-                 (["person","face","skin","object","subject"] if mac else []),
+                 (["person","face","skin","object","subject"] + schema["mac"]["masks"] if mac else []),
+        "blendIf": mac,
         "limits": {"steps":256, "regions":32, "masks":32, "sources":32, "preview":[1,4096],
                    "proxy":[256,4096]},
         "raw": {"decoder":"Apple Core Image" if mac else "LibRaw",
@@ -107,6 +108,18 @@ def path(value, base):
         raise ValueError("Expected a regular file or .comp package")
     return str(p)
 
+def resolve_paths(value, resolve):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key == "path":
+                value[key] = resolve(item)
+            else:
+                resolve_paths(item, resolve)
+    elif isinstance(value, list):
+        for item in value:
+            resolve_paths(item, resolve)
+
+
 def prepare(spec, base):
     if not isinstance(spec, dict) or any(key.startswith("_") for key in spec):
         raise ValueError("Expected a recipe object")
@@ -119,9 +132,7 @@ def prepare(spec, base):
     for i, s in enumerate(spec.get("steps", [])):
         if not isinstance(s, dict):
             raise ValueError("Expected an object at step " + str(i))
-        for entry in (s, s.get("mask")):
-            if isinstance(entry,dict) and "path" in entry:
-                entry["path"] = path(entry["path"],base)
+    resolve_paths(spec, lambda x: path(x,base))
     return spec
 
 class EngineError(Exception):

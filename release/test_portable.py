@@ -35,7 +35,10 @@ def command(cli, *args, recipe=None, fail=False):
 def smoke(cli, tmp):
     assert command(cli, "doctor")["version"] == version
     caps = command(cli, "capabilities")
-    assert caps["engineAvailable"] and len(caps["operations"]) == 40 and len(caps["adjustments"]) == 12
+    schema = command(cli, "schema")
+    extensions = schema["mac"]["operations"] if mac else []
+    assert caps["engineAvailable"] and len(schema["ops"]) == 40 and len(caps["adjustments"]) == 12
+    assert caps["operations"] == list(schema["ops"]) + extensions
     assert ("face" in caps["masks"]) == mac
     source = tmp / ("long-path-" * 12)
     source.mkdir()
@@ -157,6 +160,8 @@ def check(tmp):
     smoke(cli,tmp)
     subprocess.run([sys.executable,root/"Agent/test.py",cli],check=True,timeout=360)
     subprocess.run([sys.executable,root/"Agent/test_mcp.py",dest/"server.py"],check=True,timeout=180)
+    if mac:
+        subprocess.run([sys.executable,root/"Agent/Tests/test_photo.py",cli],check=True,timeout=600)
     if windows:
         subprocess.run([sys.executable,root/"Agent/Windows/test_engine.py",dest/"cli.py"],check=True,timeout=240)
     exchange(cli, root/"build/exchange")
