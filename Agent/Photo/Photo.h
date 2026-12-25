@@ -90,6 +90,22 @@ typedef struct {
 // response: shadow RGB and highlight RGB in EV, then three grain weights.
 void cp_film(CPImage image, CPFilm controls, const float *response);
 
+// Map integer pixel centers to the first frame. Denominator g*x+h*y+1.
+typedef struct { double a,b,c,d,e,f,g,h; } CPHomography;
+typedef struct { int32_t matches,inliers; float error,confidence; } CPAlignment;
+typedef struct {
+    int32_t mode, first, radius;
+    float gain, feather, sharpness, deghost, white;
+} CPStack;
+int32_t cp_align(CPImage reference, CPImage moving, int32_t model, CPHomography *matrix, CPAlignment *report);
+int32_t cp_inverse(CPHomography transform, CPHomography *result);
+int32_t cp_compose(CPHomography parent, CPHomography child, CPHomography *result);
+int32_t cp_bounds(CPImage image, CPHomography transform, double *box);
+float cp_overlap_gain(CPImage reference, CPImage moving, CPHomography transform, float white);
+void cp_cylindrical(CPImage input, CPImage output, float focal);
+int32_t cp_stack(CPImage base, CPImage image, CPImage output, float *weights, CPHomography transform, CPStack settings);
+int32_t cp_normalize(CPImage output, const float *weights);
+
 #ifdef __cplusplus
 }
 #endif

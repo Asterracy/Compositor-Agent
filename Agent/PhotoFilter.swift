@@ -130,7 +130,11 @@ extension PhotoJob {
         let needsBase = op == "mix" || opacity<1 || blend != 0 || spec != nil || gate != nil
         let result:PhotoBuffer
         var diagnostics:Object?
-        if op=="match" {
+        if ["hdrMerge","focusStack","panorama"].contains(op) {
+            let combined = try PhotoStack(op,f).render(input)
+            result = combined.0
+            diagnostics = combined.1
+        } else if op=="match" {
             let matched = try await match(f,input,depth)
             result = matched.0
             diagnostics = matched.1
@@ -193,7 +197,13 @@ extension PhotoJob {
         let output = try (needsBase ? input : result).checked()
         nodes.append(["name":name,"op":op,"opacity":opacity,"bits":32,"width":output.w,"height":output.h])
         if let diagnostics {
-            let key = op == "aiDenoise" ? "denoise" : op == "match" ? "match" : "profile"
+            let key:String
+            switch op {
+            case "aiDenoise": key = "denoise"
+            case "match": key = "match"
+            case "hdrMerge","focusStack","panorama": key = "stack"
+            default: key = "profile"
+            }
             nodes[nodes.count-1][key] = diagnostics
         }
         return output

@@ -1,4 +1,5 @@
 #include "../Photo/Pixel.hpp"
+#include "../Photo/Geometry.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace photo;
@@ -263,6 +264,70 @@ static void film() {
     near(sample(a.frame,35,3).g,sample(a.frame,37,11).b);
 }
 
+static void stacking() {
+    Image base(192,128),other(192,128),merged(192,128),wide(280,128);
+    H id{1,0,0,0,1,0,0,0},m{};
+    CPAlignment reg{};
+    assert(!cp_align(base.frame,other.frame,1,&m,&reg));
+    auto field=[](int x,int y) {
+        uint32_t t=x*223u+y*7741u;
+        t=(t^(t>>3))*9973u;
+        return .01f+float((t^(t>>9))%5000)/14000;
+    };
+    for(int y=0;y<128;y++) for(int x=0;x<192;x++) {
+        base.set(x,y,grey(field(x,y)));
+        other.set(x,y,grey(field(x+88,y)*2));
+    }
+    assert(cp_align(base.frame,other.frame,2,&m,&reg));
+    near(m.c,88); near(m.f,0); near(cp_overlap_gain(base.frame,other.frame,m,1),.5f);
+    H rev{};
+    assert(cp_inverse(m,&rev) && cp_compose(m,rev,&rev));
+    near(rev.a,1); near(rev.c,0);
+    double bounds[4];
+    H invalid=id; invalid.g=-.06;
+    assert(!cp_bounds(base.frame,invalid,bounds));
+    assert(cp_bounds(other.frame,m,bounds)); near(bounds[0],88); near(bounds[2],280);
+    std::vector<float> weights(280*128,0);
+    std::fill(wide.data.begin(),wide.data.end(),0);
+    CPStack q{}; q.first=1; q.mode=2; q.gain=1; q.feather=50;
+    assert(cp_stack(base.frame,base.frame,wide.frame,weights.data(),id,q));
+    q.first=0; q.gain=.5f;
+    assert(cp_stack(base.frame,other.frame,wide.frame,weights.data(),m,q));
+    assert(cp_normalize(wide.frame,weights.data()));
+    for(int y=0;y<128;y++) for(int x=0;x<280;x++) near(sample(wide.frame,x,y).r,field(x,y));
+    auto combine=[&](float gain) {
+        std::fill(merged.data.begin(),merged.data.end(),0);
+        std::fill(weights.begin(),weights.end(),0);
+        q.first=1; q.gain=1;
+        assert(cp_stack(base.frame,base.frame,merged.frame,weights.data(),id,q));
+        q.first=0; q.gain=gain;
+        assert(cp_stack(base.frame,other.frame,merged.frame,weights.data(),id,q));
+        assert(cp_normalize(merged.frame,weights.data()));
+    };
+    for(int y=0;y<128;y++) for(int x=0;x<192;x++) {
+        base.set(x,y,grey(min(x*.02f,1.f)));
+        other.set(x,y,grey(x*.005f));
+    }
+    q.mode=0; q.deghost=1; q.white=1;
+    other.set(25,4,grey(.2f));
+    combine(4);
+    near(sample(merged.frame,25,4).g,.5f);
+    near(sample(merged.frame,100,18).r,2,.0001);
+    near(sample(merged.frame,168,43).b,3.36f,.0001);
+    q.mode=1; q.radius=4; q.sharpness=3;
+    for(int y=0;y<128;y++) for(int x=0;x<192;x++) {
+        float y0=(x+y)%2 ? .1f : .8f;
+        base.set(x,y,grey(x<96?y0:.45f));
+        other.set(x,y,grey(x<96?.45f:y0));
+    }
+    combine(1);
+    near(sample(merged.frame,25,4).g,.1f,.001f);
+    near(sample(merged.frame,134,4).g,.8f,.001f);
+    cp_cylindrical(base.frame,other.frame,96);
+    near(other.data[3],0);
+    assert(at(other.frame,96,64)[3]>.99f);
+}
+
 int main() {
     masks();
     grading();
@@ -274,5 +339,6 @@ int main() {
     retouch();
     matching();
     film();
+    stacking();
     std::puts("Photo kernels passed");
 }

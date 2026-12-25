@@ -141,6 +141,46 @@ class PhotoTests(unittest.TestCase):
             self.assertEqual(rgba[0,0,3],0)
             self.assertAlmostEqual(float(rgba[45,44,0]),94,delta=2)
 
+    def test_hdr(self):
+        shadow = self.root/"under.png"
+        a = np.full((64,96,3),255,np.uint8)
+        Image.fromarray(a).save(self.source)
+        Image.fromarray(np.full_like(a,188)).save(shadow)
+        step=dict(op="hdrMerge",alignment="none",frames=[dict(path=str(shadow),ev=-2)])
+        report=self.render([step],photo={},exports=["exr"])
+        self.assertEqual(report["nodes"][0]["stack"]["frames"][1]["gain"],4)
+        with OpenEXR.File(str(self.out/"result.exr")) as file:
+            self.assertAlmostEqual(file.channels()["RGBA"].pixels[0,0,0],2.01,delta=.03)
+
+    def test_focus(self):
+        right = self.root/"right.png"
+        pattern = np.where(np.indices((100,150)).sum(axis=0)%2,238,24).astype(np.uint8)
+        a,b = pattern.copy(),pattern.copy()
+        a[:,75:]=126
+        b[:,:75]=126
+        Image.fromarray(a).convert("RGB").save(self.source)
+        Image.fromarray(b).convert("RGB").save(right)
+        self.render([dict(op="focusStack",frames=[dict(path=str(right),offset=[0,0])])],photo={})
+        result = self.pixels()[:,:,0]
+        np.testing.assert_allclose(result[:,10:60],pattern[:,10:60],atol=2)
+        np.testing.assert_allclose(result[:,90:140],pattern[:,90:140],atol=2)
+
+    def test_stitch(self):
+        tile = self.root/"tile.png"
+        strip = np.random.default_rng(25).integers(10,230,(144,384,3),dtype=np.uint8)
+        Image.fromarray(strip[:,128:]).save(self.source)
+        Image.fromarray(strip[:,:256]).save(tile)
+        info=self.render([dict(op="panorama",frames=[dict(path=str(tile))])],photo={})
+        self.assertEqual(info["nodes"][0]["stack"]["origin"],[128,0])
+        self.assertEqual((info["width"],info["height"]),(384,144))
+        np.testing.assert_allclose(self.pixels(),strip,atol=2)
+
+    def test_stack_refusal(self):
+        other = self.root/"empty.png"
+        Image.new("RGB",(256,96),"white").save(other)
+        for frame in [dict(path=str(other)),dict(path=str(other),transform=[0]*8)]:
+            self.render([dict(op="panorama",frames=[frame])],photo={},fail=True)
+
     def test_film(self):
         def negative(seed):
             self.out = self.root/str(seed)
