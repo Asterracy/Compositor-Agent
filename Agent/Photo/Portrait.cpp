@@ -4,6 +4,7 @@
 #include "Pixel.hpp"
 #include <cstring>
 #ifdef __APPLE__
+#define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h>
 #endif
 using namespace photo;

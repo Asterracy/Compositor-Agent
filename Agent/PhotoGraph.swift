@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import CoreGraphics
 
 /// Topological order is the recipe order. Forward references are errors,
 /// so cycles and dangling edges are rejected before opening any image.
