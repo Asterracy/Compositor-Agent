@@ -425,6 +425,33 @@ static void denoiseBands() {
         for(int k=0;k<4;k++) near(at(a.frame,x,y)[k],at(a.frame,x,y+13)[k],1e-6f);
 }
 
+static void matteStrands() {
+    constexpr int w=158,h=129;
+    Image image(w,h);
+    std::vector<float> mask(w*h),truth(w*h);
+    RGB fg{.05f,.05f,.04f},bg{.9f,.76f,.6f};
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
+        int i=y*w+x;
+        float u=x-.37f*y-50;
+        mask[i]=u>0;
+        float a=clamp(.5f+u*.5f);
+        for(float d:{6.f,11.f}) a=max(a,clamp(1.3f-abs(u+d-1.2f*std::sin(y*.15f))));
+        truth[i]=a;
+        image.set(x,y,mix(bg,fg,a)+grey(.007f*std::sin(x+3.f*y)));
+    }
+    auto loss=[&]() {
+        double error=0;
+        for(size_t i=0;i<truth.size();i++) error+=abs(mask[i]-truth[i]);
+        return error;
+    };
+    double before=loss();
+    cp_matte(image.frame,mask.data(),16,1);
+    assert(loss()<before*.25);
+    // Exercise both image boundaries and the largest sampling ring.
+    cp_matte(image.frame,mask.data(),128,1);
+    for(auto a:mask) assert(a>=0 && a<=1);
+}
+
 int main() {
     masks();
     grading();
@@ -440,5 +467,6 @@ int main() {
     qualityChecks();
     registration();
     denoiseBands();
+    matteStrands();
     std::puts("Photo kernels passed");
 }

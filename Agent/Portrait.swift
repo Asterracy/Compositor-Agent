@@ -15,9 +15,15 @@ enum Portrait {
         }
         let data = try Data(contentsOf:url)
         let side = 256, n = side*side
-        let ctx = try BrushRaster.context(width:side,height:side,mask:false)
+        // BrushRaster.draw deliberately uses nearest-neighbor sampling for
+        // painting. Downsample once with a reconstruction filter for inference.
+        let flags = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let ctx = CGContext(data:nil,width:side,height:side,bitsPerComponent:8,bytesPerRow:side*4,
+                                  space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:flags) else {
+            throw ExportError.render
+        }
         ctx.interpolationQuality = .high
-        BrushRaster.draw(image,in:CGRect(x:0,y:0,width:side,height:side),mask:false,context:ctx)
+        ctx.draw(image,in:CGRect(x:0,y:0,width:side,height:side))
         var rgb = [Float](repeating:0,count:n*3)
         try withExtendedLifetime(ctx) {
             guard let p = ctx.data?.assumingMemoryBound(to:UInt8.self) else { throw ExportError.render }
