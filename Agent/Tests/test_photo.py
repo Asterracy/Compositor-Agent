@@ -297,6 +297,33 @@ class PhotoTests(unittest.TestCase):
         cache.write_bytes(cache.read_bytes()[:-100])
         self.render(steps,photo=options,fail=True)
 
+    def test_cache_records(self):
+        extra = self.root/"ref.png"
+        Image.new("RGB",(64,48),(88,96,112)).save(extra)
+        steps = [dict(id="tone",op="exposure",exposure=.4,mask=dict(kind="midtones")),
+                 dict(id="color",op="match",references=[dict(path=str(extra))]),
+                 dict(id="look",op="film",seed=196)]
+        options = dict(cacheNodes=["source","tone","color"],cacheMB=2)
+        first = self.render(steps,photo=options)
+        self.assertEqual(first["cache"]["stored"],options["cacheNodes"])
+        options.update(cacheFrom=dict(path=str(self.out/"photo.cache")))
+        self.out=self.root/"cache-match"
+        replay = self.render(steps,photo=options)
+        self.assertEqual(replay["cache"]["hits"],options["cacheNodes"])
+        self.assertEqual(first["quality"]["maskChecks"],replay["quality"]["maskChecks"])
+        self.assertEqual(first["nodes"][1]["match"],replay["nodes"][1]["match"])
+        self.assertTrue((self.out/"matched.json").exists())
+        Image.new("RGB",(64,48),(160,170,180)).save(extra)
+        self.out=self.root/"new-reference"
+        changed=self.render(steps,photo=options)
+        self.assertEqual(changed["cache"]["hits"],["source","tone"])
+        self.out=self.root/"damaged"
+        data=Path(options["cacheFrom"]["path"])
+        payload=bytearray(data.read_bytes())
+        payload[3000]^=1
+        data.write_bytes(payload)
+        self.render(steps,photo=options,fail=True)
+
     def test_graph_refusal(self):
         for steps in [[dict(id="a",op="camera",inputNode="a")],
                       [dict(id="a",op="camera"),dict(id="a",op="camera")],

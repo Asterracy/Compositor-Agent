@@ -96,11 +96,22 @@ final class PhotoCache {
     private var written=0
     private var hits = [String]()
     private var fingerprints:[String:Data] = [:]
-    private let magic = Data("CAPHOTO1".utf8)
+    private var stored = [String]()
+    private let chosen:Set<String>?
+    private let magic = Data("CAPHOTO2".utf8)
+    func includes(_ id:String) -> Bool { chosen?.contains(id) ?? (id != "source") }
     var active:Bool { input != nil || writer != nil }
-    var summary:Object { ["hits":hits,"bytes":written,"limit":budget] }
+    var summary:Object { ["hits":hits,"stored":stored,"bytes":written,"limit":budget] }
 
-    init(_ options:Fields,_ dir:URL?) throws {
+    init(_ options:Fields,_ dir:URL?,_ graph:PhotoGraph) throws {
+        if options.has("cacheNodes") {
+            let ids:[String] = try options.take("cacheNodes")
+            let requested = Set(ids)
+            guard !ids.isEmpty, ids.count == requested.count, requested.isSubset(of:Set(graph.nodes.map(\.id)+["source"])) else {
+                throw Problem("Use unique node ids in cacheNodes")
+            }
+            chosen = requested
+        } else { chosen = nil }
         let mb = try options.take("cacheMB",0)
         guard (0...4096).contains(mb) else { throw Problem("cacheMB must be 0...4096") }
         budget = mb*1024*1024
@@ -114,12 +125,13 @@ final class PhotoCache {
             guard data.starts(with:magic) else { throw Problem("Unknown photo cache format") }
             var p = 8
             while p<data.count {
-                guard data.count-p>=72, slots.count<256 else { throw Problem("Truncated or oversized photo cache") }
+                guard data.count-p>=76, slots.count<257 else { throw Problem("Truncated or oversized photo cache") }
                 let key = data.subdata(in:p..<(p+32))
                 let (w,h) = Self.dimensions(data,p+32)
                 try surface(w,h)
-                let end = p+72+w*h*16
-                guard end<=data.count, slots[key]==nil else { throw Problem("Invalid cache record") }
+                let metadata = Self.length(data,p+40)
+                let end = p+76+metadata+w*h*16
+                guard metadata<=4*1024*1024, end<=data.count, slots[key]==nil else { throw Problem("Invalid cache record") }
                 slots[key] = (p+32)..<end
                 p=end
             }
@@ -131,6 +143,11 @@ final class PhotoCache {
             writer = try FileHandle(forWritingTo:file)
             try writer?.seekToEnd()
             written=8
+        }
+    }
+    static func length(_ data:Data,_ p:Int) -> Int {
+        data.withUnsafeBytes { (bytes:UnsafeRawBufferPointer) in
+            Int(bytes.loadUnaligned(fromByteOffset:p,as:UInt32.self))
         }
     }
     static func dimensions(_ data:Data,_ p:Int) -> (Int,Int) {
@@ -167,32 +184,41 @@ final class PhotoCache {
         return Data(h.finalize())
     }
 
-    func get(_ key:Data, id:String) throws -> PhotoBuffer? {
-        guard let data=input, let r=slots[key] else { return nil }
+    func get(_ key:Data, id:String) throws -> (PhotoBuffer,Object)? {
+        guard let data=input, includes(id), let r=slots[key] else { return nil }
         let p = r.lowerBound, (w,h) = Self.dimensions(data,p)
+        let split = p+44+Self.length(data,p+8)
         let result = try PhotoBuffer(w,h)
         try data.withUnsafeBytes { (raw:UnsafeRawBufferPointer) in
-            let body = UnsafeRawBufferPointer(rebasing:raw[(p+40)..<r.upperBound])
             var hash = SHA256()
             hash.update(data:key)
-            hash.update(data:data[p..<(p+8)])
-            hash.update(bufferPointer:body)
-            guard Data(hash.finalize()) == data[(p+8)..<(p+40)] else { throw Problem("Damaged photo cache") }
-            memcpy(result.bitmap.data!,body.baseAddress!,body.count)
+            hash.update(data:data[p..<(p+12)])
+            hash.update(bufferPointer:UnsafeRawBufferPointer(rebasing:raw[(p+44)..<r.upperBound]))
+            guard Data(hash.finalize()) == data[(p+12)..<(p+44)] else { throw Problem("Damaged photo cache") }
+            memcpy(result.bitmap.data!,raw.baseAddress!.advanced(by:split),w*h*16)
+        }
+        guard let notes = try JSONSerialization.jsonObject(with:data[(p+44)..<split]) as? Object else {
+            throw Problem("Invalid photo cache metadata")
         }
         hits.append(id)
-        return try result.checked()
+        return (try result.checked(),notes)
     }
-    func put(_ frame:PhotoBuffer, key:Data) throws {
-        guard let writer, written+72+frame.count*16<=budget else { return }
-        let dimensions = [UInt32(frame.w),UInt32(frame.h)].withUnsafeBytes { Data($0) }
+
+    func put(_ frame:PhotoBuffer, key:Data, id:String, notes:Object) throws {
+        guard let writer, includes(id), written+76+frame.count*16<=budget else { return }
+        let meta = try JSONSerialization.data(withJSONObject:notes,options:[.sortedKeys,.withoutEscapingSlashes])
+        let bytes = 76+meta.count+frame.count*16
+        guard meta.count<=4*1024*1024, written+bytes<=budget else { return }
+        let header = [UInt32(frame.w),UInt32(frame.h),UInt32(meta.count)].withUnsafeBytes { Data($0) }
         try withExtendedLifetime(frame) {
             let pixels = Data(bytesNoCopy:frame.bitmap.data!,count:frame.count*16,deallocator:.none)
             var h = SHA256()
-            h.update(data:key); h.update(data:dimensions); h.update(data:pixels)
-            try writer.write(contentsOf:key+dimensions+Data(h.finalize()))
+            h.update(data:key); h.update(data:header); h.update(data:meta); h.update(data:pixels)
+            try writer.write(contentsOf:key+header+Data(h.finalize()))
+            try writer.write(contentsOf:meta)
             try writer.write(contentsOf:pixels)
-            written += 72+pixels.count
+            written += bytes
+            stored.append(id)
         }
     }
 }
@@ -212,21 +238,28 @@ extension PhotoJob {
             AgentMain.step = i
             var parents = [keys[step.input]!]
             if let other = step.other { parents.append(keys[other]!) }
-            let key = try cache.key(["node":step.id,"step":step.item,"enabled":step.enabled],parents)
+            let key = try cache.key(["node":step.id,"step":step.item,"enabled":step.enabled,"maskQC":assessMasks],parents)
             keys[step.id] = key
-            let input = try take(step.input,mutable:true)
+            let cacheable = masks.isEmpty && step.enabled && cache.active && cache.includes(step.id)
+            let hit = cacheable ? try cache.get(key,id:step.id) : nil
+            let input = try take(step.input,mutable:hit == nil)
             let other = try step.other.map { try take($0,mutable:false) }
             let output:PhotoBuffer
             let name = try Fields(step.item).take("name",step.id)
-            let measured = ["smartObject","match","aiDenoise","lensProfile","calibrate","cameraProfile",
-                            "hdrMerge","focusStack","panorama"]
-            let cacheable = masks.isEmpty && step.item["maskCheck"] == nil && !measured.contains(step.item["op"] as? String ?? "")
+            let start = nodes.count, selected = maskChecks.count, detected = job.detections.count, warned = job.warnings.count
             if !step.enabled {
                 output = input
                 nodes.append(["name":name,"op":step.item["op"]!,"enabled":false])
-            } else if cacheable, let hit = try cache.get(key,id:step.id) {
-                output = hit
-                nodes.append(["name":name,"op":step.item["op"]!,"cached":true,"bits":32,"width":hit.w,"height":hit.h])
+            } else if let (frame,notes) = hit {
+                guard let results=notes["nodes"] as? [Object], !results.isEmpty,
+                      let checks=notes["masks"] as? [Object], let faces=notes["detections"] as? [Object],
+                      let warnings=notes["warnings"] as? [String] else { throw Problem("Invalid cached diagnostics") }
+                output = frame
+                nodes += results
+                nodes[nodes.count-1]["cached"] = true
+                maskChecks += checks
+                job.detections += faces
+                job.warnings += warnings
             } else {
                 job.blank(input.w,input.h)
                 output = try await filter(job.scaled(step.item),input,i,other:other)
@@ -235,7 +268,11 @@ extension PhotoJob {
             nodes[last]["id"] = step.id
             nodes[last]["inputNode"] = step.input
             nodes[last][step.item["op"] as? String == "repair" ? "sampleNode" : "with"] = step.other
-            if cacheable && step.enabled { try cache.put(output,key:key) }
+            if cacheable {
+                let notes:Object = ["nodes":Array(nodes[start...]),"masks":Array(maskChecks[selected...]),
+                                    "detections":Array(job.detections[detected...]),"warnings":Array(job.warnings[warned...])]
+                try cache.put(output,key:key,id:step.id,notes:notes)
+            }
             if remaining[step.id,default:0]>0 { frames[step.id] = output }
             let held = frames.values.reduce(0) { $0+$1.count }
             guard held<=max(DocumentLimits.maxSurfacePixels,DocumentLimits.documentPixelBudget/3) else {

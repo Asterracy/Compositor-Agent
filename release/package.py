@@ -112,7 +112,7 @@ def assemble():
     if windows:
         zip_tree(stage, out / asset)
     elif mac:
-        with tarfile.open(out / asset, "x:gz", compresslevel=6) as archive:
+        with tarfile.open(out / asset, "x:gz", compresslevel=9) as archive:
             def metadata(item):
                 item.uid = item.gid = 0
                 item.uname = item.gname = ""

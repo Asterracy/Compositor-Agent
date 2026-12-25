@@ -25,7 +25,7 @@ final class PhotoJob {
         lutSize = options.has("lutSize") ? try options.take("lutSize") : nil
         if let lutSize, !(2...65).contains(lutSize) { throw Problem("Use lutSize 2...65") }
         graph = try PhotoGraph(steps,options,source)
-        cache = try PhotoCache(options,dir)
+        cache = try PhotoCache(options,dir,graph)
         self.job=job; self.directory=dir; self.side=side; self.review=review; self.masks=masks
         guard Set(masks).count == masks.count else { throw Problem("Duplicate photo mask request") }
         output = options.has("outputICC") ? try PhotoSpace(icc:options.child("outputICC")) :
@@ -113,9 +113,33 @@ final class PhotoJob {
         var fingerprint:Object = ["source":f.rest, "os":ProcessInfo.processInfo.operatingSystemVersionString,
                                   "proxy":job.proxyLimit ?? 0,"renderer":["path":CommandLine.arguments[0]]]
         if let path=f.rest["input"] as? String { fingerprint["path"] = path }
+        if cache.active, let db = Bundle.main.url(forResource:"NikonZ",withExtension:"json") {
+            fingerprint["calibration"] = ["path":db.path]
+        }
         let sourceKey = try cache.key(fingerprint,[])
-        var current = try open(f)
-        try f.finish()
+        var current:PhotoBuffer
+        let warningCount = job.warnings.count
+        if let (frame,notes) = try cache.get(sourceKey,id:"source") {
+            guard let initial=notes["info"] as? Object, let raw=notes["raw"] as? Object,
+                  let warnings=notes["warnings"] as? [String] else { throw Problem("Invalid cached source") }
+            current = frame
+            info = initial
+            job.rawInfo = raw
+            job.warnings += warnings
+            if let path = f.rest["input"] as? String { sourceURL = URL(fileURLWithPath:path) }
+            if let size=notes["original"] as? [Int], size.count==2 {
+                try surface(size[0],size[1])
+                job.originalSize=CGSize(width:size[0],height:size[1])
+            }
+        } else {
+            current = try open(f)
+            try f.finish()
+        }
+        if cache.active && cache.includes("source") {
+            var notes:Object = ["info":info,"raw":job.rawInfo,"warnings":Array(job.warnings[warningCount...])]
+            if let original = job.originalSize { notes["original"] = [Int(original.width),Int(original.height)] }
+            try cache.put(current,key:sourceKey,id:"source",notes:notes)
+        }
         job.blank(current.w,current.h)
         if let original = job.originalSize {
             info["proxy"] = ["original":[Int(original.width),Int(original.height)],"draft":[current.w,current.h]]
