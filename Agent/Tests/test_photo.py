@@ -53,6 +53,20 @@ class PhotoTests(unittest.TestCase):
         self.assertLess(levels[:,10].max(),2)
         self.assertAlmostEqual(levels[48,128],126,delta=4)
 
+    def test_grading(self):
+        self.render([dict(op="colorCurves",satVsLuma=[[0,1],[1,0]],lumaVsSat=[[0,.5],[1,1]]),
+                     dict(op="channelMixer",matrix=[[0,0,0],[0,1,0],[0,0,1]])])
+        r,g,b = self.pixels()[32,120]
+        self.assertLess(r,12)
+        self.assertGreater(g,145)
+        self.assertGreater(b,145)
+
+    def test_bad_grade(self):
+        for item in [dict(op="channelMixer",matrix=[[1]]),
+                     dict(op="colorCurves",hueVsHue=[[0,2],[360,3]]),
+                     dict(op="colorCurves",satVsSat=[[.1,2],[.1,3]])]:
+            self.render([item],fail=True)
+
     def test_invalid_masks(self):
         for mask in [dict(kind="lights",level=6),dict(kind="linearGradient",start=[2,2],end=[2,2]),
                      dict(kind="luminanceRange",range=[.8,.1]),dict(kind="combine",masks=[])]:

@@ -305,6 +305,12 @@ final class DocumentJob {
             if f.has("width") { t.boxSize = CGSize(width: try f.dimension("width"),height: try f.dimension("height")) }
             guard NSFont(name: t.fontName, size: t.fontSize) != nil else { throw Problem("Unknown font '\(t.fontName)'") }
             add(try asset(EditorSession.textImage(t),"Text"),name: try f.take("name","Text"),text: t)
+        case let kind where PhotoBuffer.grades.contains(kind):
+            let raster = try await ImageExporter.shared.render(snapshot,sixteenBit:true)
+            let work = try PhotoBuffer(raster.image)
+            try work.grade(op,f)
+            let result = try DeepLayer.image(work.image())
+            add(try asset(result,op),name:try f.take("name",op))
         case "camera","heal","stamp":
             if op == "camera", try f.take("autoBalance",false) {
                 let input = try await ImageExporter.shared.render(snapshot).image

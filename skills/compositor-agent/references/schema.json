@@ -217,6 +217,21 @@
       "radialGradient",
       "combine"
     ],
-    "operations": []
+    "operations": [
+      "colorCurves",
+      "channelMixer",
+      "selectiveColor",
+      "colorWarper",
+      "logWheels",
+      "lut3D"
+    ]
+  },
+  "grading": {
+    "colorCurves": "Mac. hueVsHue, hueVsSat, hueVsLuma, lumaVsSat, satVsSat, satVsLuma. Use 2..64 increasing [x,y] pairs. Hue x 0..360 wraps, equivalent endpoints must agree. Other x 0..1. Y is a hue shift in degrees -180..180, saturation multiplier 0..4 or luminance change in EV -5..5. Measured in display P3. Stacked multipliers multiply, EV adds.",
+    "channelMixer": "Mac. Linear P3 matrix [[rR,rG,rB],[gR,gG,gB],[bR,bG,bB]], coefficients -16..16. Optional bias [R,G,B] in -2..2 and preserveLuma bool.",
+    "selectiveColor": "Mac. reds/yellows/greens/cyans/blues/magentas/whites/neutrals/blacks contain [C,M,Y,K] offsets -1..1.",
+    "logWheels": "Mac. shadows, midtones, highlights each RGB triplet -5..5 EV. split [-2,2] EV around 18% gray.",
+    "colorWarper": "Mac. handles of {hue,saturation,hueRadius:45,satRadius:0.5,hueShift:0,satGain:1}, max 32. Hue in degrees, saturation 0..1.",
+    "lut3D": "Mac. path to red-fastest .cube size 2..65. Trilinear Display P3, DOMAIN_MIN and DOMAIN_MAX supported. strength 0..1."
   }
 }

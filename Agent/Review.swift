@@ -37,6 +37,7 @@ extension DocumentJob {
             try scaleField("diameter",scale,2,in:&row)
             try coords("from",in:&row)
             try scaleField("radius",scale,0.1,in:&row)
+        case let kind where PhotoBuffer.grades.contains(kind): break
         case "autoLevels","camera","levels","curves","exposure","hsl","bw","balance","invert","noise","grain",
              "gradient","lens","vignette","heal","select","remove","move","group","stamp": break
         case "set":

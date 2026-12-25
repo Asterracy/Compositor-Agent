@@ -48,7 +48,37 @@ static void masks() {
     near(m[7],0); near(m[6],.125f);
 }
 
+static void grading() {
+    float xy[]={.03f,60,.25f,0,.75f,0,.97f,60};
+    std::vector<float> curves(4097*6);
+    cp_curve(curves.data(),xy,4,1);
+    near(curves[0],curves[4096]);
+    near(curves[0],60);
+    for(int j:{1,3,4}) std::fill_n(curves.data()+4097*j,4097,1.f);
+    Image f(2,1);
+    f.set(0,0,{.8f,.1f,.1f});
+    f.set(1,0,grey(.2f));
+    auto before=sample(f.frame,0,0);
+    cp_curves(f.frame,curves.data());
+    auto after=sample(f.frame,0,0);
+    near(before.y(),after.y());
+    assert(after.g>after.b);
+    near(sample(f.frame,1,0).r,.2f);
+    float m[]={0,1,0, 1,0,0, 0,0,1, 0,0,0};
+    cp_matrix(f.frame,m,0);
+    near(sample(f.frame,0,0).r,after.g);
+    const float lut[]={0,0,0,1,0,0,0,1,0,1,1,0, 0,0,1,1,0,1,0,1,1,1,1,1};
+    const float domain[]={0,0,0,1,1,1};
+    f.set(0,0,before);
+    cp_cube(f.frame,lut,2,domain,1);
+    near(sample(f.frame,0,0).r,before.r);
+    float wheel[]={1,1,1,1,1,1,1,1,1,-2,2};
+    cp_grade(f.frame,1,wheel,0);
+    near(sample(f.frame,0,0).r,before.r*2);
+}
+
 int main() {
     masks();
+    grading();
     std::puts("Photo kernels passed");
 }

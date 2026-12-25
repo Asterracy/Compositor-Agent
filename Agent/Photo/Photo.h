@@ -16,6 +16,13 @@ typedef struct {
 void cp_select(CPImage input, CPRange range, float *mask);
 void cp_combine(float *left, const float *right, size_t count, int32_t mode);
 
+// Curves use normalized abscissas. Each table has 4097 floats including endpoints.
+void cp_curve(float *out, const float *xy, int32_t n, int32_t cyclic);
+void cp_curves(CPImage image, const float *tables);
+void cp_matrix(CPImage image, const float *coefficients, int32_t preserveY);
+void cp_grade(CPImage image, int32_t mode, const float *controls, int32_t count);
+void cp_cube(CPImage image, const float *table, int32_t n, const float *domain, float strength);
+
 #ifdef __cplusplus
 }
 #endif
