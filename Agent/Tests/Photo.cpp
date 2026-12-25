@@ -395,6 +395,22 @@ static void registration() {
     }
 }
 
+static void denoiseBands() {
+    // A vertically periodic signal must have the same result on both sides
+    // of every internal band boundary, even for a partial final band.
+    constexpr int w=42,h=517;
+    Image a(w,h);
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
+        float t=float((37*x+19*(y%13))%17)/80;
+        a.set(x,y,{.1f+t,.23f-t,.5f+t});
+    }
+    CPNoise q{};
+    q.amount=.65f; q.sigma=.04f; q.color=.8f; q.moire=.4f; q.texture=.5f;
+    cp_denoise(a.frame,q);
+    for(int y=4;y<h-17;y++) for(int x=0;x<w;x++)
+        for(int k=0;k<4;k++) near(at(a.frame,x,y)[k],at(a.frame,x,y+13)[k],1e-6f);
+}
+
 int main() {
     masks();
     grading();
@@ -409,5 +425,6 @@ int main() {
     stacking();
     qualityChecks();
     registration();
+    denoiseBands();
     std::puts("Photo kernels passed");
 }

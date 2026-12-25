@@ -2,6 +2,24 @@
 using namespace photo;
 
 namespace {
+// Buffer only one band and the overlapping rows needed by the next band.
+// Reads of the original neighbourhood finish before any of it is overwritten.
+template<typename T,typename Compute,typename Store>
+void inPlace(int w,int first,int end,int radius,Compute compute,Store store) {
+    constexpr int band=256;
+    const int height=min(end-first,band+radius);
+    std::vector<T> buffer(size_t(height)*w);
+    auto line=[&](int y) { return buffer.data()+size_t(y%height)*w; };
+    int saved=first;
+    for(int start=first;start<end;start+=band) {
+        int stop=min(start+band,end);
+        rows(stop-start,[&](int i) { compute(start+i,line(start+i)); });
+        int ready=stop==end ? stop : stop-radius;
+        rows(ready-saved,[&](int i) { store(saved+i,line(saved+i)); });
+        saved=ready;
+    }
+}
+
 struct Seed {
     uint32_t s=4901;
     uint32_t next() { s=s*1664525u+1013904223u; return s; }
@@ -143,17 +161,17 @@ CPNoiseStats cp_blind(float *p,int32_t w,int32_t h,int32_t d,CPNoise q) {
     if(q.banding>0) band(p,w,h,d,result.sigma,q.banding);
     if(q.amount==0) return result;
     auto model=fit(p,w,h,d,result);
-    std::vector<float> src(p,p+size_t(w)*h);
-    rows(h-2*d,[&](int row) {
-        int y=row+d;
+    inPlace<float>(w,d,h-d,d,[&](int y,float *dst) {
         for(int x=d;x<w-d;x++) {
             size_t i=y*w+x;
-            auto f=features(src.data()+i,w,d,result.sigma);
+            auto f=features(p+i,w,d,result.sigma);
             float flat=1/(1+q.texture*max(0.f,f.spread-1.1f)*.25f);
             float target=f.mean+model.predict(f)*result.sigma;
             float delta=std::clamp(target-p[i],-3*result.sigma,3*result.sigma);
-            p[i]+=q.amount*flat*delta;
+            dst[x]=p[i]+q.amount*flat*delta;
         }
+    },[&](int y,const float *src) {
+        std::copy(src+d,src+w-d,p+y*w+d);
     });
     return result;
 }
@@ -176,13 +194,12 @@ CPNoiseStats cp_denoise(CPImage image,CPNoise q) {
         for(size_t i=0;i<v.size();i++) luma[i]=mix(luma[i],v[i],q.sharpen);
     }
     if(q.color>0 || q.moire>0) {
-        std::vector<RGB> dest(size(image));
-        rows(h,[&](int y) {
+        int radius=q.moire>0 ? 3 : 1;
+        inPlace<RGB>(w,0,h,radius,[&](int y,RGB *dest) {
             for(int x=0;x<w;x++) {
                 size_t i=size_t(y)*w+x;
                 RGB a=sample(image,x,y), chroma=a-grey(a.y()), sum{};
                 float weight=0;
-                int radius=q.moire>0 ? 3 : 1;
                 for(int j=max(y-radius,0);j<=min(y+radius,h-1);j++)
                     for(int k=max(x-radius,0);k<=min(x+radius,w-1);k++) {
                         auto p=at(image,k,j);
@@ -196,10 +213,11 @@ CPNoiseStats cp_denoise(CPImage image,CPNoise q) {
                 RGB diff=chroma-avg;
                 float artifact=smooth(std::sqrt(diff.dot(diff))/(stats.sigma*6+.02f));
                 float amount=mix(q.color,max(q.color,q.moire),artifact);
-                dest[i]=grey(luma[i])+mix(chroma,avg,amount);
+                dest[x]=grey(luma[i])+mix(chroma,avg,amount);
             }
+        },[&](int y,const RGB *src) {
+            for(int x=0;x<w;x++) write(at(image,x,y),src[x]);
         });
-        for(size_t i=0;i<size(image);i++) write(image.data+4*i,dest[i]);
     } else for(size_t i=0;i<size(image);i++) {
         auto p=image.data+4*i;
         RGB a=read(p); write(p,a+grey(luma[i]-a.y()));
