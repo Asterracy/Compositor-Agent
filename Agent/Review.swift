@@ -67,6 +67,11 @@ extension DocumentJob {
             }
             try scaleField("search",scale,2,in:&row)
             try scaleField("radius",scale,1,in:&row)
+        case "film":
+            for (key,r) in [("halationRadius",4.0),("bloomRadius",16.0),("grainSize",1.5)] {
+                row[key] = row[key] ?? r
+                try scaleField(key,scale,1,in:&row)
+            }
         case "frequency":
             row["radius"] = row["radius"] ?? 6
             try scaleField("radius",scale,0.1,in:&row)

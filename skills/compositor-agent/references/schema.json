@@ -274,7 +274,8 @@
         "repair",
         "match",
         "lumaMap",
-        "localContrast"
+        "localContrast",
+        "film"
       ],
       "output": [
         "sRGB",
@@ -323,6 +324,7 @@
     "repair": "region:mask. method heal (default), patch or clone. clone uses offset:[dx,dy] to source. Others use radius 1..16, search 2..30000, passes 1..6 and UInt32 seed. Optional sampleNode references a matching grid. layerOnly:true produces a transparent repair for Normal blend.",
     "match": "references:[{path,raw?}] for 1..16 median anchors, or anchor from nodes[].match.anchor. tone 0.85, color 0.8, texture 0.5, each 0..1. skin protect/match/off with optional skinMask. Result includes editable plan:{steps,skinGains,skinStrength}. Use plan instead of references and matching controls to replay. Top-level automatic matches save matched.json. Batch writes consistency.json.",
     "lumaMap": "2..64 increasing [source,target] linear luminance points in points. Source >0 up to 512, target 0..2048. Preserves RGB ratios.",
-    "localContrast": "amount -1..1, optional radius 0.1..250, default long edge divided by 140."
+    "localContrast": "amount -1..1, optional radius 0.1..250, default long edge divided by 140.",
+    "film": "exposure -8..8, contrast 0.4..2, toe and shoulder 0..1, base 0..0.2, dye 0..0.5. shadowRGB/highlightRGB triplets in -2..2 EV. halation, bloom 0..1, threshold 0..64 linear, halationRadius/bloomRadius 1..256 px. grain 0..1, grainSize 1..12 px, grainCurve shadow/mid/high weights 0..3, grainChroma 0..1, seed UInt32."
   }
 }

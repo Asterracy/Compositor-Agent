@@ -81,6 +81,15 @@ void cp_local_contrast(CPImage image, CPImage low, float amount);
 void cp_skin_balance(CPImage image, CPImage before, const float *mask, const float *gains, float amount);
 void cp_luma_map(CPImage image, const float *points, int32_t n);
 
+typedef struct {
+    float ev, contrast, toe, shoulder, base, dye;
+    float bloom, halo, threshold, bloomRadius, haloRadius;
+    float grain, grainSize, chroma;
+    uint32_t seed;
+} CPFilm;
+// response: shadow RGB and highlight RGB in EV, then three grain weights.
+void cp_film(CPImage image, CPFilm controls, const float *response);
+
 #ifdef __cplusplus
 }
 #endif

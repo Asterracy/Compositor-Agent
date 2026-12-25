@@ -141,6 +141,16 @@ class PhotoTests(unittest.TestCase):
             self.assertEqual(rgba[0,0,3],0)
             self.assertAlmostEqual(float(rgba[45,44,0]),94,delta=2)
 
+    def test_film(self):
+        def negative(seed):
+            self.out = self.root/str(seed)
+            step = dict(op="film",grain=.5,seed=seed,grainCurve=[0,1,0],bloom=0,halation=0)
+            self.render([step],photo={})
+            return self.pixels()
+        a,b=negative(42),negative(43)
+        self.assertGreater(np.mean(np.abs(a[:,117]-b[:,117])),2)
+        np.testing.assert_array_equal(a[:,0],b[:,0])
+
     def test_match(self):
         dark = self.root/"dark.png"
         Image.fromarray(np.arange(256,dtype=np.uint8)[None,:].repeat(96,0)//2).convert("RGB").save(dark)

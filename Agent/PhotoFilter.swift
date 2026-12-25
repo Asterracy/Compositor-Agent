@@ -28,6 +28,7 @@ extension PhotoBuffer {
         case let grade where Self.grades.contains(grade):
             try self.grade(op,f)
         case "exposure","camera": try develop(op,f)
+        case "film": try film(f)
         case "lumaMap": try toneMatch(f)
         case "localContrast": try contrast(f)
         case "frequency": try frequency(f)

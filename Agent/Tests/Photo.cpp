@@ -231,6 +231,38 @@ static void matching() {
     std::fill(a.data.begin(),a.data.end(),0); assert(!cp_style(a.frame,profile));
 }
 
+static void film() {
+    Image a(43,43),b(43,43);
+    float v[]={0,0,0,0,0,0,0,1,0};
+    CPFilm q{}; q.contrast=1; q.grainSize=1;
+    for(int y=0;y<43;y++) for(int x=0;x<43;x++) a.set(x,y,grey(x*.1f-.2f));
+    cp_film(a.frame,q,v);
+    near(sample(a.frame,0,0).r,-.2f); near(sample(a.frame,22,14).b,2.f);
+    q.shoulder=.8f; q.toe=.45f;
+    cp_film(a.frame,q,v);
+    near(sample(a.frame,0,0).r,-sample(a.frame,4,0).r);
+    assert(sample(a.frame,3,0).r<.1f);
+    assert(sample(a.frame,42,1).r<1 && sample(a.frame,42,1).r>.9f);
+    for(int x=1;x<43;x++) assert(sample(a.frame,x,1).r>sample(a.frame,x-1,1).r);
+    for(int y=0;y<43;y++) for(int x=0;x<43;x++) a.set(x,y,grey(.04f));
+    a.set(21,21,grey(8));
+    q.halo=1; q.haloRadius=2; q.threshold=.8f;
+    cp_film(a.frame,q,v);
+    RGB ring=sample(a.frame,24,21);
+    assert(ring.r>ring.g && ring.g>ring.b);
+    near(sample(a.frame,0,0).r,sample(a.frame,0,0).g);
+    for(int y=0;y<43;y++) for(int x=0;x<43;x++) {
+        RGB c=grey(x<10 ? 0 : x<30 ? .18f : 2.f);
+        a.set(x,y,c); b.set(x,y,c);
+    }
+    q.halo=0; q.grain=.5f; q.grainSize=2.3f; q.seed=995;
+    cp_film(a.frame,q,v); cp_film(b.frame,q,v);
+    assert(a.data==b.data);
+    near(sample(a.frame,1,3).r,sample(a.frame,6,12).r);
+    assert(abs(sample(a.frame,15,13).r-sample(a.frame,25,18).r)>.0001f);
+    near(sample(a.frame,35,3).g,sample(a.frame,37,11).b);
+}
+
 int main() {
     masks();
     grading();
@@ -241,5 +273,6 @@ int main() {
     optics();
     retouch();
     matching();
+    film();
     std::puts("Photo kernels passed");
 }
