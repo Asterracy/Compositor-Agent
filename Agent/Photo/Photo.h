@@ -23,6 +23,15 @@ void cp_matrix(CPImage image, const float *coefficients, int32_t preserveY);
 void cp_grade(CPImage image, int32_t mode, const float *controls, int32_t count);
 void cp_cube(CPImage image, const float *table, int32_t n, const float *domain, float strength);
 
+typedef struct {
+    int64_t visible, red, green, blue, black, gamut, negative, superwhite;
+    int64_t transitions, steps, halos, edges, chroma;
+    double detail;
+    float low, peak;
+} CPReview;
+CPReview cp_review(CPImage input, const float *toTarget, uint32_t *histogram);
+void cp_scope(CPImage input, CPImage output, int32_t mode, const float *toTarget);
+
 #ifdef __cplusplus
 }
 #endif

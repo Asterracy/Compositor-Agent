@@ -13,7 +13,8 @@
     "variants": "variants command only. Object mapping each label to extra steps. Set exports: [] to compare cheaply.",
     "masks": "Array of up to 32 unique layer references, including adjustments. Writes selection-N.png. selections contains estimated white coverage.",
     "assess": "Automatically enabled for edits with input. Reports preview-scale deltas in clipping, shadow and edge metrics. Set before:true to also save the before frame.",
-    "proxy": "Use proxy RECIPE NEW_DIR for RAW, preview=256..4096. Keep coordinates in original pixels. Run the saved recipe.json for final outputs. No resize, crop, placement or final exports in proxy mode."
+    "proxy": "Use proxy RECIPE NEW_DIR for RAW, preview=256..4096. Keep coordinates in original pixels. Run the saved recipe.json for final outputs. No resize, crop, placement or final exports in proxy mode.",
+    "scopes": "Mac. Optional array of distinct names from mac.scopes. Saves scope-*.png and/or 4096-bin scope-histogram.json. quality.analysis includes sample size, channel, gamut, detail, banding and halo diagnostics. outputChecks reads encoded bit depth and profile."
   },
   "coordinates": "Top left, x right, y down. Canvas dimensions integer pixels. Layer order bottom to top.",
   "layerOptions": {
@@ -224,6 +225,14 @@
       "colorWarper",
       "logWheels",
       "lut3D"
+    ],
+    "scopes": [
+      "waveform",
+      "parade",
+      "vectorscope",
+      "falseColor",
+      "gamut",
+      "histogram"
     ]
   },
   "grading": {

@@ -77,8 +77,27 @@ static void grading() {
     near(sample(f.frame,0,0).r,before.r*2);
 }
 
+static void scopes() {
+    Image f(8,8), v(512,257);
+    std::vector<uint32_t> bins(16384);
+    float identity[]={1,0,0,0,1,0,0,0,1};
+    f.set(1,0,{-.1f,2,.25f});
+    f.data[3]=0;
+    CPReview a=cp_review(f.frame,identity,bins.data());
+    assert(a.visible==63 && a.gamut==1 && a.green==63 && a.negative==1);
+    assert(a.superwhite==1 && bins[4095]==62);
+    near(a.peak,2);
+    cp_scope(f.frame,v.frame,0,identity);
+    assert(sample(v.frame,0,0).r>0);
+    Image warn(8,8);
+    cp_scope(f.frame,warn.frame,4,identity);
+    near(sample(warn.frame,1,0).r,1); near(warn.data[3],0);
+    for(int mode:{1,2}) cp_scope(f.frame,v.frame,mode,identity);
+}
+
 int main() {
     masks();
     grading();
+    scopes();
     std::puts("Photo kernels passed");
 }

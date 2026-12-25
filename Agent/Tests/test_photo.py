@@ -53,6 +53,19 @@ class PhotoTests(unittest.TestCase):
         self.assertLess(levels[:,10].max(),2)
         self.assertAlmostEqual(levels[48,128],126,delta=4)
 
+    def test_scopes(self):
+        kinds = ["parade","vectorscope","waveform","gamut","falseColor","histogram"]
+        report = self.render([dict(op="exposure",exposure=2)],scopes=kinds,exports=["png16","tiff16"])
+        quality = report["quality"]
+        self.assertIn("review_channel_limits",quality["flags"])
+        self.assertEqual(report["outputChecks"]["png16"]["bits"],16)
+        for name in kinds[:-1]:
+            self.assertGreater(self.pixels("scope-"+name+".png").max(),0)
+        hist = json.loads((self.out/"scope-histogram.json").read_text())
+        self.assertEqual(len(hist["luma"]),4096)
+        self.assertEqual(sum(hist["luma"]),256*96)
+        self.assertLess(quality["baseline"]["channelWhite"][0],.01)
+
     def test_grading(self):
         self.render([dict(op="colorCurves",satVsLuma=[[0,1],[1,0]],lumaVsSat=[[0,.5],[1,1]]),
                      dict(op="channelMixer",matrix=[[0,0,0],[0,1,0],[0,0,1]])])

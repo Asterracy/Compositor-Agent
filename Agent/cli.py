@@ -52,7 +52,7 @@ def capabilities():
         "exports": ["comp","png","jpg","png16","tiff","tiff16","pdf","exr"],
         "masks": ["ellipse","rect","polygon","file","clear","colorRange","wand","sky"] +
                  (["person","face","skin","object","subject"] + schema["mac"]["masks"] if mac else []),
-        "blendIf": mac,
+        "blendIf": mac, "scopes": schema["mac"]["scopes"] if mac else [],
         "limits": {"steps":256, "regions":32, "masks":32, "sources":32, "preview":[1,4096],
                    "proxy":[256,4096]},
         "raw": {"decoder":"Apple Core Image" if mac else "LibRaw",
