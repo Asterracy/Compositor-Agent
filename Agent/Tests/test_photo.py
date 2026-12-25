@@ -100,6 +100,21 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(info["proxy"]["original"],[1024,768])
         self.assertLessEqual(max(info["stats"]["sampleSize"]),256)
 
+    def test_sensor(self):
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Windows"))
+        from fixture import dng
+        path = self.root/"sensor.dng"
+        dng(path,1024,768,orientation=1)
+        original = path.read_bytes()
+        info = self.render([],photo={},input=str(path),raw=dict(aiDenoise=dict(domain="bayer",sigma=.002)))
+        self.assertEqual(info["asShot"]["aiDenoise"]["domain"],"bayer")
+        self.assertEqual(original,path.read_bytes())
+
+    def test_neural(self):
+        info = self.render([dict(op="aiDenoise",sigma=.02),dict(op="superResolution")],photo={})
+        self.assertEqual(info["nodes"][0]["denoise"]["domain"],"linearRGB")
+        self.assertEqual((info["width"],info["height"]),(512,192))
+
     def test_graph(self):
         steps = [dict(id="left",op="exposure",exposure=1),
                  dict(id="right",op="exposure",inputNode="source",exposure=-1),

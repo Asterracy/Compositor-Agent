@@ -46,7 +46,7 @@ extension DocumentJob {
         case "smartObject":
             guard row["path"] == nil, let steps = row["steps"] as? [Object] else { throw Problem("Use preview for placed objects") }
             row["steps"] = try steps.map(scaled)
-        case "autoLevels","mix","toneMap","camera","levels","curves","exposure","hsl","bw","balance","invert","noise","grain",
+        case "autoLevels","aiDenoise","mix","toneMap","camera","levels","curves","exposure","hsl","bw","balance","invert","noise","grain",
              "gradient","lens","vignette","heal","select","remove","move","group","stamp": break
         case "set":
             let keys = ["x","y","w","h","rotation","flipX","flipY","effects"]

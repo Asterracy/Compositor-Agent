@@ -87,11 +87,18 @@ extension PhotoBuffer {
 
     static func load(_ url:URL, raw:Fields? = nil, limit:Int? = nil, job:DocumentJob? = nil) throws -> PhotoBuffer {
         if RawImporter.matches(url) {
-            guard let filter = CIRAWFilter(imageURL:url) else { throw Problem("Apple RAW decoder unavailable for this file") }
+            let sliders = raw ?? Fields([:])
+            var noise = sliders.has("aiDenoise") ? try NoisePass(sliders.child("aiDenoise"),raw:true) : nil
+            let rawFilter = noise != nil ? try noise?.decoder(url) : CIRAWFilter(imageURL:url)
+            guard let filter = rawFilter else { throw Problem("Apple RAW decoder unavailable for this file") }
             let native = filter.nativeSize
             guard let w=Int(exactly:native.width), let h=Int(exactly:native.height) else { throw ExportError.render }
             try surface(w,h)
-            let sliders = raw ?? Fields([:])
+            if noise != nil {
+                if filter.isLuminanceNoiseReductionSupported { filter.luminanceNoiseReductionAmount = 0 }
+                if filter.isColorNoiseReductionSupported { filter.colorNoiseReductionAmount = 0 }
+                if filter.isSharpnessSupported { filter.sharpnessAmount = 0 }
+            }
             filter.isGamutMappingEnabled = false
             filter.boostAmount = Float(try sliders.number("boost",0,0...1))
             filter.boostShadowAmount = 0
@@ -136,6 +143,13 @@ extension PhotoBuffer {
                 "supportsLensCorrection":filter.isLensCorrectionSupported,"supportsHighlightRecovery":filter.isHighlightRecoverySupported,
                 "supportsColorNoiseReduction":filter.isColorNoiseReductionSupported,
                 "supportsMoireReduction":filter.isMoireReductionSupported,"boost":filter.boostAmount]
+            if let noise {
+                let report = try noise.run(frame)
+                job?.rawInfo["aiDenoise"] = report
+                if noise.mosaic == nil {
+                    job?.warnings.append("AI denoising processed linear RGB after Apple RAW demosaicing.")
+                }
+            }
             return frame
         }
         guard raw == nil else { throw Problem("RAW controls need a RAW file") }

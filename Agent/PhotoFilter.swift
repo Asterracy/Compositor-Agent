@@ -29,6 +29,11 @@ extension PhotoBuffer {
             try self.grade(op,f)
         case "exposure","camera": try develop(op,f)
         case "stamp": break
+        case "superResolution":
+            let amount = Float(try f.number("strength",0.6,0...1))
+            let enlarged = try PhotoBuffer(w*2,h*2)
+            withFrame { a in enlarged.withFrame { cp_super(a,$0,amount) } }
+            return enlarged
         case "curves":
             let channel = try f.option("channel","RGB",["RGB","Red","Green","Blue"])
             let table = try f.table("points",hue:false,range:0...255,xMax:255).map { $0/255 }
@@ -119,7 +124,12 @@ extension PhotoJob {
         let gate = f.has("blendIf") ? try f.child("blendIf") : nil
         let needsBase = op == "mix" || opacity<1 || blend != 0 || spec != nil || gate != nil
         let result:PhotoBuffer
-        if op=="mix" {
+        var diagnostics:Object?
+        if op=="aiDenoise" {
+            let pass = try NoisePass(f,raw:false)
+            result = needsBase ? try input.copy() : input
+            diagnostics = try pass.run(result)
+        } else if op=="mix" {
             guard let other, other.w==input.w, other.h==input.h else { throw Problem("Mix requires two matching inputs") }
             result = other
         } else if op=="smartObject" {
@@ -164,6 +174,7 @@ extension PhotoJob {
         }
         let output = try (needsBase ? input : result).checked()
         nodes.append(["name":name,"op":op,"opacity":opacity,"bits":32,"width":output.w,"height":output.h])
+        if let diagnostics { nodes[nodes.count-1]["denoise"] = diagnostics }
         return output
     }
 }

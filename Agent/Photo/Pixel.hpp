@@ -3,8 +3,21 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#ifdef __APPLE__
+#include <dispatch/dispatch.h>
+#endif
 
 namespace photo {
+template<class F> void rows(int height,F body) {
+#ifdef __APPLE__
+    if(height>=128) {
+        dispatch_apply_f(height,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),&body,
+                         [](void *ctx,size_t i){ (*static_cast<F *>(ctx))(int(i)); });
+        return;
+    }
+#endif
+    for(int i=0;i<height;i++) body(i);
+}
 using std::max;
 using std::min;
 using std::abs;

@@ -125,11 +125,46 @@ static void matte() {
     near(sample(f.frame,3,0).r,1,.001f);
 }
 
+static void denoise() {
+    constexpr int w=320,h=224;
+    std::vector<float> clean(w*h),noisy(w*h);
+    uint32_t state=401;
+    auto noise=[&](){
+        float n=0;
+        for(int k=0;k<12;k++){state=state*1664525u+1013904223u;n+=float(state>>8)/16777216;}
+        return (n-6)*.025f;
+    };
+    for(int j=0;j<h;j++) for(int i=0;i<w;i++) {
+        int k=j*w+i;
+        clean[k]=.1f+.004f*(i%32)+.2f*(j/20%2)+.2f*(i>w/2)+.15f*(i%2)+.05f*(j%2);
+        noisy[k]=clean[k]+noise();
+    }
+    auto mse=[&]() {
+        double d=0;
+        for(int i=0;i<w*h;i++) { double err=noisy[i]-clean[i]; d+=err*err; }
+        return d/(w*h);
+    };
+    double before=mse();
+    CPNoise q{}; q.amount=.85f; q.texture=.8f;
+    auto stats=cp_blind(noisy.data(),w,h,2,q);
+    double gain=10*log10(before/mse());
+    std::printf("Bayer fixture: %.2f dB gain, sigma %.5f, validation %.4f -> %.4f\n",
+                gain,stats.sigma,stats.baseline,stats.loss);
+    assert(gain>3 && abs(stats.sigma-.025f)<.005f && stats.loss<stats.baseline);
+    Image a(4,4),b(8,8);
+    a.set(1,1,{.1f,.3f,.2f});
+    cp_super(a.frame,b.frame,.65f);
+    float mean=0;
+    for(int i=2;i<4;i++) for(int j=2;j<4;j++) mean+=sample(b.frame,i,j).g;
+    near(mean/4,.3f);
+}
+
 int main() {
     masks();
     grading();
     scopes();
     develop();
     matte();
+    denoise();
     std::puts("Photo kernels passed");
 }

@@ -50,6 +50,16 @@ int32_t cp_verified_portrait_v1(const uint8_t *model, size_t bytes, const float 
 void cp_matte(CPImage image, float *alpha, int32_t radius, float amount);
 void cp_extract(CPImage image, const float *alpha, int32_t radius, float amount);
 
+typedef struct {
+    float amount, sigma, texture, banding, color, moire, sharpen;
+    int32_t iterations;
+} CPNoise;
+typedef struct { float sigma, baseline, loss; int32_t samples; } CPNoiseStats;
+CPNoiseStats cp_denoise(CPImage image, CPNoise config);
+CPNoiseStats cp_blind(float *plane, int32_t width, int32_t height, int32_t pitch, CPNoise config);
+int32_t cp_bayer(uint8_t *file, size_t bytes, CPNoise config, CPNoiseStats *stats);
+void cp_super(CPImage src, CPImage out, float strength);
+
 #ifdef __cplusplus
 }
 #endif
