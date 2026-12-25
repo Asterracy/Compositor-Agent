@@ -42,6 +42,13 @@ extension DocumentJob {
             try coords("from",in:&row)
             try scaleField("radius",scale,0.1,in:&row)
         case let kind where PhotoBuffer.grades.contains(kind): break
+        case "match":
+            if var plan = row["plan"] as? Object, let children = plan["steps"] as? [Object] {
+                plan["steps"] = try children.map(scaled)
+                row["plan"] = plan
+            }
+        case "lumaMap": break
+        case "localContrast": try scaleField("radius",scale,0.1,in:&row)
         case "dodgeBurn":
             if let strokes = row["strokes"] as? [Object] {
                 row["strokes"] = try strokes.map { stroke in
@@ -90,7 +97,7 @@ extension DocumentJob {
         default: throw Problem("Use preview for \(op). Proxy mode supports photo grading on a fixed grid.")
         }
         if row["effects"] != nil { throw Problem("Use preview for layer effects") }
-        for key in ["mask","region"] {
+        for key in ["mask","region","skinMask"] {
             if let data = row[key] as? Object { row[key] = try region(data) }
         }
         return row

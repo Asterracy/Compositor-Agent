@@ -13,12 +13,6 @@ float lookup(const float *table,float x) {
     return mix(table[i],table[i+1],k-i);
 }
 
-float hue(RGB c) {
-    float a=c.peak(), d=a-c.low();
-    if (d<1e-7f) return 0;
-    float t=a==c.r ? (c.g-c.b)/d : a==c.g ? 2+(c.b-c.r)/d : 4+(c.r-c.g)/d;
-    return t<0 ? (t+6)/6 : t/6;
-}
 RGB rotate(RGB c, float h, float degrees) {
     if (degrees==0) return c;
     h+=degrees/360; h-=std::floor(h);

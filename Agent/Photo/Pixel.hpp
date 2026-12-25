@@ -39,6 +39,12 @@ struct RGB {
     float dot(RGB o) const { return r*o.r + g*o.g + b*o.b; }
     float y() const { return dot({.22897456f,.69173852f,.07928691f}); } // Display P3, D65
 };
+inline float hue(RGB c) {
+    float a=c.peak(), d=a-c.low();
+    if (d<1e-7f) return 0;
+    float t=a==c.r ? (c.g-c.b)/d : a==c.g ? 2+(c.b-c.r)/d : 4+(c.r-c.g)/d;
+    return t<0 ? (t+6)/6 : t/6;
+}
 inline RGB grey(float x) { return {x,x,x}; }
 inline RGB mix(RGB a, RGB b, float t) { return a+(b-a)*t; }
 inline RGB read(const float *p) {

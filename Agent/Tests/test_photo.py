@@ -141,6 +141,37 @@ class PhotoTests(unittest.TestCase):
             self.assertEqual(rgba[0,0,3],0)
             self.assertAlmostEqual(float(rgba[45,44,0]),94,delta=2)
 
+    def test_match(self):
+        dark = self.root/"dark.png"
+        Image.fromarray(np.arange(256,dtype=np.uint8)[None,:].repeat(96,0)//2).convert("RGB").save(dark)
+        refs = [dict(path=str(p)) for p in [self.source,dark,dark]]
+        step = dict(id="grade",op="match",references=refs,skin="off",tone=1)
+        report = self.render([step],photo={})
+        before = self.pixels()
+        self.assertLess(report["nodes"][0]["match"]["exposureDelta"],-1.5)
+        self.assertAlmostEqual(before[30,128,1],64,delta=4)
+        frozen = json.loads((self.out/"matched.json").read_text())
+        self.assertNotIn("references",frozen["steps"][0])
+        self.assertGreater(len(frozen["steps"][0]["plan"]["steps"]),3)
+        self.out = self.root/"replay"
+        dark.unlink()
+        steps = frozen.pop("steps")
+        self.render(steps,**frozen)
+        np.testing.assert_allclose(before,self.pixels(),atol=1)
+
+    def test_group(self):
+        dark = self.root/"dark.png"
+        Image.fromarray(np.arange(256,dtype=np.uint8)[None,:].repeat(96,0)//3).convert("RGB").save(dark)
+        template = dict(photo={},steps=[dict(op="match",references=[dict(path=str(self.source))])],exports=["png"])
+        args = [sys.executable,"-I",cli] if cli.suffix == ".py" else [cli]
+        result = subprocess.run([*args,"batch","-",self.out,self.source,dark],input=json.dumps(template),
+                                encoding="utf-8",capture_output=True,timeout=180)
+        self.assertEqual(result.returncode,0,(result.stdout[-1500:],result.stderr[-1000:]))
+        report = json.loads((self.out/"consistency.json").read_text())
+        self.assertEqual([x["label"] for x in report["review"]],["dark.png"])
+        self.assertIn("node-1",report["anchors"])
+        self.assertIn("references",json.loads((self.out/"001"/"recipe.json").read_text())["steps"][0])
+
     def test_graph(self):
         steps = [dict(id="left",op="exposure",exposure=1),
                  dict(id="right",op="exposure",inputNode="source",exposure=-1),

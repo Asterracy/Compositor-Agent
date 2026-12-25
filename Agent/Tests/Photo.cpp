@@ -210,6 +210,27 @@ static void retouch() {
     assert(!cp_repair(input.frame,low.frame,out.frame,map.data(),q));
 }
 
+static void matching() {
+    Image a(101,10),b(101,10);
+    float profile[56];
+    for(int y=0;y<10;y++) for(int x=0;x<=100;x++) a.set(x,y,grey(.01f*x));
+    assert(cp_style(a.frame,profile));
+    near(profile[3],.5f); near(profile[7],0); near(profile[49],0); near(profile[54],100.f/101);
+    float controls[]={.1f,.2f,.5f,.7f,.9f,.95f};
+    cp_luma_map(a.frame,controls,3);
+    near(sample(a.frame,5,0).g,.1f); near(sample(a.frame,30,0).g,.45f);
+    near(sample(a.frame,50,0).g,.7f); near(sample(a.frame,100,0).g,.95f/.9f);
+    for(int y=0;y<10;y++) for(int x=0;x<=100;x++) b.set(x,y,{.47f,.21f,.09f});
+    assert(cp_style(b.frame,profile)); assert(profile[49]>.9f);
+    float gain[]={1,1,1};
+    cp_skin_balance(a.frame,b.frame,nullptr,gain,1);
+    auto c=sample(a.frame,50,1);
+    near(c.y(),.7f); near(c.r/c.g,.47f/.21f);
+    cp_local_contrast(a.frame,b.frame,.45f);
+    assert(sample(a.frame,50,1).y()>.7f);
+    std::fill(a.data.begin(),a.data.end(),0); assert(!cp_style(a.frame,profile));
+}
+
 int main() {
     masks();
     grading();
@@ -219,5 +240,6 @@ int main() {
     denoise();
     optics();
     retouch();
+    matching();
     std::puts("Photo kernels passed");
 }

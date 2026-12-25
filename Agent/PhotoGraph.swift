@@ -218,7 +218,8 @@ extension PhotoJob {
             let other = try step.other.map { try take($0,mutable:false) }
             let output:PhotoBuffer
             let name = try Fields(step.item).take("name",step.id)
-            let cacheable = masks.isEmpty && step.item["op"] as? String != "smartObject"
+            let measured = ["smartObject","match","aiDenoise","lensProfile","calibrate","cameraProfile"]
+            let cacheable = masks.isEmpty && !measured.contains(step.item["op"] as? String ?? "")
             if !step.enabled {
                 output = input
                 nodes.append(["name":name,"op":step.item["op"]!,"enabled":false])

@@ -271,7 +271,10 @@
         "calibrate",
         "frequency",
         "dodgeBurn",
-        "repair"
+        "repair",
+        "match",
+        "lumaMap",
+        "localContrast"
       ],
       "output": [
         "sRGB",
@@ -302,7 +305,7 @@
     "enable": "Mac. Add photo:{} next to input to opt into float. RAW, raster or canvas {width,height,rgba:[r,g,b,a]} in linear P3. Filters and exports listed in mac.photo. The document renderer remains the default.",
     "output": "photo.output defaults to sRGB, or photo.outputICC:{path} for a local RGB ICC. Optional photo.proof or proofICC:{path} for a soft proof. Default export png16. EXR is always 32-bit linear P3. comp is an SDR snapshot. Keep recipe.json for edits.",
     "raw": "Use top-level raw with Apple RAW controls. Defaults disable gamut mapping, local and global tone curves. boost 0..1, edr 0..2. Optional colorNoiseReduction and moireReduction 0..1 when supported.",
-    "common": "Each step accepts name, opacity 0..1, mask, blendIf and blend (Filter, Normal, Multiply, Screen, Add, Luminosity, Color). Linear light. Use masks:[names] to inspect. No masking across a size change.",
+    "common": "Each step accepts name, opacity 0..1, mask, blendIf and blend (Filter, Normal, Multiply, Screen, Add, Luminosity, Color, LinearLight, DodgeBurn). Linear light. Use masks:[names] to inspect. No masking across a size change.",
     "camera": "Float camera supports temperature,tint,contrast,highlights,shadows,whites,blacks,saturation,vibrance each -100..100 plus exposure settings. Use raw.temperature for Kelvin. Float bw uses P3 luminance. Unsupported legacy sliders fail explicitly.",
     "toneMap": "knee 0..0.99 (default 0.7). Compress highlights with continuous slope, preserving RGB ratios. No automatic scene-to-display shoulder.",
     "graph": "Optional unique id per step (defaults node-1, node-2, ...), inputNode (earlier id or source), enabled bool. mix requires with: earlier id. photo.outputNode defaults to last. Each node keeps its own mask, blend and opacity.",
@@ -317,6 +320,9 @@
     "calibrate": "Supply samples:[{at:[x,y],sRGB:[r,g,b]}] with normalized targets, or corners:[TL,TR,BR,BL] of a 6x4 Classic chart in a flat view. radius 0..256 and regularization 0..1. Use nodes[].profile.matrix for later pictures.",
     "frequency": "low or high mode, radius 0.1..250. Combine low with high from the same parent using mix blend LinearLight. Default mode retouch allows independent soften 0..1, detail 0..3.",
     "dodgeBurn": "exposure -5..5 and/or strokes:[{points,exposure,diameter,hardness}]. mapOnly:true emits a neutral 0.5 map for mix blend DodgeBurn.",
-    "repair": "region:mask. method heal (default), patch or clone. clone uses offset:[dx,dy] to source. Others use radius 1..16, search 2..30000, passes 1..6 and UInt32 seed. Optional sampleNode references a matching grid. layerOnly:true produces a transparent repair for Normal blend."
+    "repair": "region:mask. method heal (default), patch or clone. clone uses offset:[dx,dy] to source. Others use radius 1..16, search 2..30000, passes 1..6 and UInt32 seed. Optional sampleNode references a matching grid. layerOnly:true produces a transparent repair for Normal blend.",
+    "match": "references:[{path,raw?}] for 1..16 median anchors, or anchor from nodes[].match.anchor. tone 0.85, color 0.8, texture 0.5, each 0..1. skin protect/match/off with optional skinMask. Result includes editable plan:{steps,skinGains,skinStrength}. Use plan instead of references and matching controls to replay. Top-level automatic matches save matched.json. Batch writes consistency.json.",
+    "lumaMap": "2..64 increasing [source,target] linear luminance points in points. Source >0 up to 512, target 0..2048. Preserves RGB ratios.",
+    "localContrast": "amount -1..1, optional radius 0.1..250, default long edge divided by 140."
   }
 }

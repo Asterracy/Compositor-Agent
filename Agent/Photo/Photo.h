@@ -75,6 +75,12 @@ typedef struct {
 } CPRepair;
 int32_t cp_repair(CPImage target, CPImage source, CPImage out, const float *mask, CPRepair config);
 
+// 56 values, keyed by StyleProfile in Match.swift. Analyze a bounded preview only.
+int32_t cp_style(CPImage image, float *metrics);
+void cp_local_contrast(CPImage image, CPImage low, float amount);
+void cp_skin_balance(CPImage image, CPImage before, const float *mask, const float *gains, float amount);
+void cp_luma_map(CPImage image, const float *points, int32_t n);
+
 #ifdef __cplusplus
 }
 #endif
