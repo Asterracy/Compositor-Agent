@@ -233,7 +233,45 @@
       "falseColor",
       "gamut",
       "histogram"
-    ]
+    ],
+    "photo": {
+      "working": "32-bit float linear Display P3",
+      "filters": [
+        "colorCurves",
+        "channelMixer",
+        "selectiveColor",
+        "colorWarper",
+        "logWheels",
+        "lut3D",
+        "stamp",
+        "exposure",
+        "camera",
+        "curves",
+        "bw",
+        "invert",
+        "toneMap",
+        "blur",
+        "liquify",
+        "crop",
+        "resize",
+        "place"
+      ],
+      "output": [
+        "sRGB",
+        "displayP3",
+        "adobeRGB",
+        "proPhoto"
+      ],
+      "exports": [
+        "png",
+        "png16",
+        "jpg",
+        "tiff",
+        "tiff16",
+        "exr",
+        "comp"
+      ]
+    }
   },
   "grading": {
     "colorCurves": "Mac. hueVsHue, hueVsSat, hueVsLuma, lumaVsSat, satVsSat, satVsLuma. Use 2..64 increasing [x,y] pairs. Hue x 0..360 wraps, equivalent endpoints must agree. Other x 0..1. Y is a hue shift in degrees -180..180, saturation multiplier 0..4 or luminance change in EV -5..5. Measured in display P3. Stacked multipliers multiply, EV adds.",
@@ -242,5 +280,13 @@
     "logWheels": "Mac. shadows, midtones, highlights each RGB triplet -5..5 EV. split [-2,2] EV around 18% gray.",
     "colorWarper": "Mac. handles of {hue,saturation,hueRadius:45,satRadius:0.5,hueShift:0,satGain:1}, max 32. Hue in degrees, saturation 0..1.",
     "lut3D": "Mac. path to red-fastest .cube size 2..65. Trilinear Display P3, DOMAIN_MIN and DOMAIN_MAX supported. strength 0..1."
+  },
+  "photo": {
+    "enable": "Mac. Add photo:{} next to input to opt into float. RAW, raster or canvas {width,height,rgba:[r,g,b,a]} in linear P3. Filters and exports listed in mac.photo. The document renderer remains the default.",
+    "output": "photo.output defaults to sRGB, or photo.outputICC:{path} for a local RGB ICC. Optional photo.proof or proofICC:{path} for a soft proof. Default export png16. EXR is always 32-bit linear P3. comp is an SDR snapshot. Keep recipe.json for edits.",
+    "raw": "Use top-level raw with Apple RAW controls. Defaults disable gamut mapping, local and global tone curves. boost 0..1, edr 0..2. Optional colorNoiseReduction and moireReduction 0..1 when supported.",
+    "common": "Each step accepts name, opacity 0..1, mask, blendIf and blend (Filter, Normal, Multiply, Screen, Add, Luminosity, Color). Linear light. Use masks:[names] to inspect. No masking across a size change.",
+    "camera": "Float camera supports temperature,tint,contrast,highlights,shadows,whites,blacks,saturation,vibrance each -100..100 plus exposure settings. Use raw.temperature for Kelvin. Float bw uses P3 luminance. Unsupported legacy sliders fail explicitly.",
+    "toneMap": "knee 0..0.99 (default 0.7). Compress highlights with continuous slope, preserving RGB ratios. No automatic scene-to-display shoulder."
   }
 }

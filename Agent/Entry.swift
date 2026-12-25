@@ -121,7 +121,7 @@ extension DocumentJob {
         let exporter = ImageExporter.shared
         let side = try f.dimension("preview",1200)
         guard side <= 4096 else { throw Problem("preview exceeds 4096") }
-        let formats = try f.take("exports",["comp","png"])
+        let formats = try f.take("exports",f.has("photo") ? ["png16"] : ["comp","png"])
         let supported = ["png","png16","jpg","tiff","tiff16","pdf","comp","exr"]
         guard Set(formats).isSubset(of:supported), Set(formats).count == formats.count else { throw Problem("Unknown or duplicate export format") }
         let quality = try f.number("quality",0.94,0...1)
@@ -141,6 +141,12 @@ extension DocumentJob {
         guard sources.count <= 32 else { throw Problem("At most 32 source layers") }
         guard let steps = (f.rest.removeValue(forKey:"steps") ?? []) as? [Object], steps.count <= 256,
               regions.count <= 32 else { throw Problem("Expected up to 256 step objects and 32 regions") }
+        if f.has("photo") {
+            let photo = try PhotoJob(job:job,options:f.child("photo"),review:review,
+                                     dir:mode == "run" ? dir : nil,side:side,masks:masks)
+            return try await photo.run(f,steps:steps,formats:formats,quality:quality,regions:regions,
+                                       sources:sources,compare:compare,assess:assess)
+        }
         try await job.open(f)
         try f.finish()
         var info: Object = ["ok":true,"agentVersion":"2.0","engine":"Compositor 1.5.3","projectFormat":ProjectManifest.current]

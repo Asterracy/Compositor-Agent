@@ -32,6 +32,19 @@ typedef struct {
 CPReview cp_review(CPImage input, const float *toTarget, uint32_t *histogram);
 void cp_scope(CPImage input, CPImage output, int32_t mode, const float *toTarget);
 
+typedef struct {
+    float ev, offset, gamma, temperature, tint, contrast;
+    float shadows, highlights, blacks, whites, saturation, vibrance;
+} CPDevelop;
+void cp_develop(CPImage input, CPDevelop controls);
+void cp_tone(CPImage input, const float *table, int32_t channel);
+void cp_composite(CPImage base, CPImage top, const float *mask, float opacity, int32_t mode);
+void cp_shoulder(CPImage input, float knee);
+void cp_warp(CPImage input, CPImage out, float x, float y, float dx, float dy, float radius, float pressure);
+int32_t cp_finite(CPImage input);
+
+int32_t cp_exr(CPImage image, const char *path);
+
 #ifdef __cplusplus
 }
 #endif

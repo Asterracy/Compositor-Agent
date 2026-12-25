@@ -1,0 +1,177 @@
+import Foundation
+import CoreGraphics
+import CoreImage
+import ImageIO
+
+/// An opt-in renderer. Version 14 is a snapshot exchange format. The recipe owns the smart filters.
+final class PhotoJob {
+    let job:DocumentJob
+    let directory:URL?
+    let side:Int
+    let masks:[String]
+    let output:PhotoSpace
+    let proof:PhotoSpace?
+    var review:PhotoReview
+    var nodes = [Object]()
+    var selections = [Object]()
+    var info:Object = [:]
+    var sourceURL:URL?
+
+    init(job:DocumentJob,options:Fields,review:PhotoReview,dir:URL?,side:Int,masks:[String]) throws {
+        self.job=job; self.directory=dir; self.side=side; self.review=review; self.masks=masks
+        guard Set(masks).count == masks.count else { throw Problem("Duplicate photo mask request") }
+        output = options.has("outputICC") ? try PhotoSpace(icc:options.child("outputICC")) :
+                                           try PhotoSpace(options.take("output","sRGB"))
+        if options.has("proofICC") { proof = try PhotoSpace(icc:options.child("proofICC")) }
+        else if options.has("proof") { proof = try PhotoSpace(options.take("proof")) }
+        else { proof = nil }
+        if let matrix = output.matrix { self.review.target = output.name; self.review.matrix = matrix }
+        else { job.warnings.append("Custom ICC conversion uses ColorSync. Scope gamut and channel checks use sRGB.") }
+        try options.finish()
+    }
+
+    func open(_ f:Fields) throws -> PhotoBuffer {
+        if f.has("input") {
+            let url = URL(fileURLWithPath:try f.take("input"))
+            sourceURL = url
+            if job.proxyLimit != nil && !RawImporter.matches(url) { throw Problem("Proxy needs a RAW file") }
+            let raw = f.has("raw") ? try f.child("raw") : nil
+            let frame = try PhotoBuffer.load(url,raw:raw,limit:job.proxyLimit,job:job)
+            if let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+               let props = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any] {
+                info["inputProfile"] = props[kCGImagePropertyProfileName] as? String ?? "unreported"
+                info["inputBits"] = props[kCGImagePropertyDepth] as? Int
+            }
+            return try frame.checked()
+        }
+        let size = try f.child("canvas")
+        let frame = try PhotoBuffer(size.dimension("width"),size.dimension("height"))
+        let color = try size.vector("rgba",4,-64...64,[0,0,0,0])
+        guard (0...1).contains(color[3]) else { throw Problem("Alpha outside 0...1") }
+        try size.finish()
+        frame.withFrame { a in
+            for i in 0..<frame.count {
+                for j in 0..<3 { a.data[4*i+j] = color[j]*color[3] }
+                a.data[4*i+3] = color[3]
+            }
+        }
+        return frame
+    }
+
+    func saveMask(_ levels:[Float],_ name:String,_ image:PhotoBuffer) async throws {
+        guard let i = masks.firstIndex(of:name) else { return }
+        guard !selections.contains(where:{ $0["layer"] as? String == name }) else { throw Problem("Ambiguous mask \(name)") }
+        let mask = try GuidedMatte.image(levels,width:image.w,height:image.h)
+        let w = min(512,image.w), h = min(512,image.h)
+        let small = try GuidedMatte.levels(of:mask,width:w,height:h)
+        let file = "selection-\(i).png"
+        selections.append(["layer":name,"file":file,"coverage":small.reduce(0.0){ $0+Double($1) }/Double(small.count),
+            "width":image.w,"height":image.h,"edgeCheck":PhotoReview.edges(small,width:w,height:h)])
+        if let directory { try await png(mask,directory.appendingPathComponent(file)) }
+    }
+
+    func png(_ image:CGImage,_ url:URL) async throws {
+        try await ImageExporter.shared.pngData(ExportRaster(image:image)).write(to:url,options:.withoutOverwriting)
+    }
+
+    func preview(_ input:PhotoBuffer,_ name:String?) async throws -> Object {
+        let k = min(1,Double(side)/Double(max(input.w,input.h)))
+        let small = k==1 ? input : try input.resized(max(1,Int((Double(input.w)*k).rounded())),
+                                                      max(1,Int((Double(input.h)*k).rounded())))
+        let image = try small.sRGBPreview()
+        if let name, let directory { try await png(image,directory.appendingPathComponent(name)) }
+        return try job.stats(image)
+    }
+
+    func run(_ f:Fields,steps:[Object],formats:[String],quality:Double,regions:[[Int]],sources:[String],
+             compare:Bool,assess:Bool) async throws -> Object {
+        guard sources.isEmpty else { throw Problem("Use photo masks or named graph outputs instead of source layers") }
+        guard !formats.contains("pdf") else { throw Problem("Use the document renderer for PDF") }
+        var current = try open(f)
+        try f.finish()
+        job.blank(current.w,current.h)
+        if let original = job.originalSize {
+            info["proxy"] = ["original":[Int(original.width),Int(original.height)],"draft":[current.w,current.h]]
+            job.warnings.append("RAW draft. Replay recipe.json for the full frame.")
+        }
+        var baseline:Object?
+        if compare || assess {
+            info["before"] = try await preview(current,compare ? "before.png" : nil)
+            if assess { baseline = try await review.measure(PhotoReview.sample(current.image(),side:side)) }
+        }
+        for (index,item) in steps.enumerated() {
+            AgentMain.step = index
+            current = try await filter(job.scaled(item),current,index)
+            job.blank(current.w,current.h)
+        }
+        AgentMain.step = nil
+        guard selections.count == masks.count else { throw Problem("Missing named photo mask") }
+        for r in regions { _ = try current.region(r) }
+        info["ok"] = true
+        info["agentVersion"] = "2.0"
+        info["engine"] = "Compositor Photo"
+        info["projectFormat"] = ProjectManifest.current
+        info["photo"] = ["working":"extendedLinearDisplayP3","bits":32,"float":true,"output":output.name]
+        info["nodes"] = nodes
+        info["width"] = current.w
+        info["height"] = current.h
+        if !selections.isEmpty { info["selections"] = selections }
+        if !job.detections.isEmpty { info["faceChecks"] = job.detections }
+        if !job.rawInfo.isEmpty { info["asShot"] = job.rawInfo }
+        if let directory {
+            let stats = try await preview(current,"preview.png")
+            info["stats"] = stats
+            let sample = try PhotoReview.sample(current.image(),side:side)
+            if assess || !review.requested.isEmpty {
+                let analysis = try await review.measure(sample,writing:directory)
+                let basic = (info["before"] as? Object).map { job.assessment($0,stats) }
+                info["quality"] = review.assess(baseline,analysis,basic)
+            }
+            if let proof {
+                let simulated = try PhotoBuffer(proof.convert(sample,bits:16))
+                try await png(simulated.sRGBPreview(),directory.appendingPathComponent("proof.png"))
+                info["proof"] = proof.name
+            }
+            for (i,r) in regions.enumerated() {
+                try await png(PhotoBuffer(current.region(r)).sRGBPreview(),directory.appendingPathComponent("region-\(i).png"))
+            }
+            info["outputChecks"] = try await export(current,formats,quality,directory)
+        }
+        info["warnings"] = job.warnings
+        return info
+    }
+
+    func export(_ image:PhotoBuffer, _ formats:[String], _ quality:Double, _ directory:URL) async throws -> Object {
+        var checks:Object = [:]
+        for format in formats {
+            let suffix = format.hasSuffix("16") ? "-16."+String(format.dropLast(2)) : "."+format
+            let url = directory.appendingPathComponent("result"+suffix)
+            if format == "comp" {
+                let srgb = try PhotoSpace("sRGB").convert(image,bits:16)
+                job.blank(image.w,image.h)
+                job.add(try asset(srgb,"Photo"),name:"Photo")
+                let store = ProjectStore.shared
+                try await store.save(job.snapshot,to:url,quickLook:ImageExporter.shared.quickLookImages(job.snapshot))
+                let reopened = try await store.load(from:url)
+                guard reopened.manifest.layers.first?.id == job.snapshot.manifest.layers.first?.id else { throw ProjectError.invalid }
+                info["projectReloaded"] = true
+                job.warnings.append("The v14 .comp contains one sRGB 16-bit snapshot. Keep recipe.json and inputs for float edits.")
+            } else if format == "exr" {
+                let ok = image.withFrame { cp_exr($0,url.path) }
+                guard ok==1, let input = CGImageSourceCreateWithURL(url as CFURL,nil),
+                      let props = CGImageSourceCopyPropertiesAtIndex(input,0,nil) as? [CFString:Any],
+                      props[kCGImagePropertyPixelWidth] as? Int == image.w,
+                      props[kCGImagePropertyPixelHeight] as? Int == image.h else { throw ExportError.encode }
+                checks[format] = ["bits":32,"float":true,"profile":"linear Display P3 chromaticities"]
+            } else {
+                checks[format] = try autoreleasepool {
+                    let data = try output.encode(image,format,quality)
+                    let report = try PhotoReview.inspect(data,width:image.w,height:image.h,format:format)
+                    try data.write(to:url,options:.withoutOverwriting)
+                    return report
+                }
+            }
+        }
+        return checks
+    }
+}

@@ -95,9 +95,28 @@ static void scopes() {
     for(int mode:{1,2}) cp_scope(f.frame,v.frame,mode,identity);
 }
 
+static void develop() {
+    Image f(3,1), t(3,1);
+    f.set(0,0,{-.1f,.5f,1.5f});
+    f.set(1,0,{.001f,.00101f,.00102f});
+    std::copy_n(f.data.data(),12,t.data.data());
+    CPDevelop q{}; q.gamma=1; q.ev=1;
+    cp_develop(t.frame,q);
+    cp_composite(f.frame,t.frame,nullptr,.5f,0);
+    auto v=sample(f.frame,0,0);
+    near(v.r,-.15f); near(v.g,.75f); near(v.b,2.25f);
+    near(sample(f.frame,1,0).b,.00153f,1e-8f);
+    cp_shoulder(f.frame,.7f);
+    assert(sample(f.frame,0,0).b<1);
+    near(sample(f.frame,0,0).r/sample(f.frame,0,0).b,-.1f/1.5f);
+    f.data[0]=NAN;
+    assert(cp_finite(f.frame)==0);
+}
+
 int main() {
     masks();
     grading();
     scopes();
+    develop();
     std::puts("Photo kernels passed");
 }

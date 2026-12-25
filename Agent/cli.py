@@ -52,6 +52,7 @@ def capabilities():
         "exports": ["comp","png","jpg","png16","tiff","tiff16","pdf","exr"],
         "masks": ["ellipse","rect","polygon","file","clear","colorRange","wand","sky"] +
                  (["person","face","skin","object","subject"] + schema["mac"]["masks"] if mac else []),
+        "photo": schema["mac"]["photo"] if mac else None,
         "blendIf": mac, "scopes": schema["mac"]["scopes"] if mac else [],
         "limits": {"steps":256, "regions":32, "masks":32, "sources":32, "preview":[1,4096],
                    "proxy":[256,4096]},
@@ -177,7 +178,7 @@ def render(spec, directory, mode="run"):
             if field == "regions" and not all(isinstance(r, list) and len(r) == 4
                     and all(type(n) is int and 0 <= n <= 30000 for n in r) and min(r[2:]) > 0 for r in values):
                 raise ValueError("Invalid replay region")
-    if spec.get("steps") and "input" in spec:
+    if (spec.get("steps") or "photo" in spec) and "input" in spec:
         request.setdefault("assess",True)
     result = engine(request,"run",directory)
     if mode == "proxy" and (spec.get("regions") or spec.get("sources")):

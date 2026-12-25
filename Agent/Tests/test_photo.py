@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import numpy as np
+import OpenEXR
 from PIL import Image
 
 cli = Path(sys.argv.pop(1)).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]/"cli.py"
@@ -25,6 +26,8 @@ class PhotoTests(unittest.TestCase):
     def render(self, steps, *, fail=False, mode="run", **kwargs):
         recipe = dict(input=str(self.source),steps=steps,exports=["png"])
         recipe.update(kwargs)
+        if recipe.get("input") is None:
+            del recipe["input"]
         args = [sys.executable,"-I",cli] if cli.suffix == ".py" else [cli]
         result = subprocess.run([*args,mode,"-",self.out],input=json.dumps(recipe),encoding="utf-8",
                                 capture_output=True,timeout=180)
@@ -65,6 +68,37 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(len(hist["luma"]),4096)
         self.assertEqual(sum(hist["luma"]),256*96)
         self.assertLess(quality["baseline"]["channelWhite"][0],.01)
+
+    def test_float(self):
+        self.render([dict(op="exposure",exposure=3),dict(op="exposure",exposure=-3)],
+                    photo=dict(output="displayP3",proof="adobeRGB"),exports=["exr","tiff16","png16","jpg"])
+        with OpenEXR.File(str(self.out/"result.exr")) as file:
+            rgb = file.channels()["RGBA"].pixels
+            self.assertEqual(rgb.dtype,np.float32)
+            self.assertAlmostEqual(rgb[0,128,0],.21586,delta=.004)
+            self.assertAlmostEqual(file.header()["chromaticities"][0],.68,places=5)
+        for name in ("result-16.tiff","result-16.png","result.jpg"):
+            with Image.open(self.out/name) as image:
+                self.assertIn("icc_profile",image.info,name)
+                self.assertIn(b"acsp",image.info["icc_profile"][:50])
+        self.assertTrue((self.out/"proof.png").exists())
+
+    def test_linear_blend(self):
+        info = self.render([dict(op="exposure",exposure=1,opacity=.5)],photo={},
+            canvas=dict(width=20,height=20,rgba=[-.1,.5,1.5,1]),input=None,exports=["exr"])
+        self.assertEqual(info["photo"]["bits"],32)
+        with OpenEXR.File(str(self.out/"result.exr")) as file:
+            np.testing.assert_allclose(file.channels()["RGBA"].pixels[0,0],[-.15,.75,2.25,1],atol=1e-5)
+
+    def test_raw_proxy(self):
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Windows"))
+        from fixture import dng
+        path = self.root/"sensor.dng"
+        dng(path,1024,768,orientation=1)
+        info = self.render([dict(op="camera",exposure=-.2,highlights=-12)],mode="proxy",preview=256,
+                           input=str(path),photo={},raw=dict(boost=0))
+        self.assertEqual(info["proxy"]["original"],[1024,768])
+        self.assertLessEqual(max(info["stats"]["sampleSize"]),256)
 
     def test_grading(self):
         self.render([dict(op="colorCurves",satVsLuma=[[0,1],[1,0]],lumaVsSat=[[0,.5],[1,1]]),
