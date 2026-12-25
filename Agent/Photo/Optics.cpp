@@ -90,21 +90,30 @@ int32_t cp_calibrate(CPImage src,const float *points,int32_t n,float radius,floa
     return xx.invert(inverse) && (xy*inverse).save(result);
 }
 
+namespace {
+Matrix camera(const float *c) {
+    Matrix xyz{{{.48657095,.26566769,.19821729},{.22897456,.69173852,.07928691},{0,.04511338,1.04394437}}};
+
+    Matrix a;
+    for(int i=0;i<9;i++) a.m[i/3][i%3]=c[i];
+    auto b=a*xyz;
+    for(auto &row:b.m) {
+        double sum=row[0]+row[1]+row[2];
+        if(abs(sum)<1e-8) return Matrix{};
+        for(auto &x:row) x/=sum;
+    }
+    return b;
+}
+}
+
+int32_t cp_camera_matrix(const float *profile,float *toP3) {
+    Matrix inv;
+    return camera(profile).invert(inv) && inv.save(toP3);
+}
+
 // Camera matrices map XYZ to camera RGB. Compute a relative transform
 // on an already developed frame, preserving its adopted neutral.
 int32_t cp_relative(const float *base,const float *profile,float *adjustment) {
-    Matrix xyz{{{.48657095,.26566769,.19821729},{.22897456,.69173852,.07928691},{0,.04511338,1.04394437}}};
-    auto camera=[&](const float *c){
-        Matrix a;
-        for(int i=0;i<9;i++) a.m[i/3][i%3]=c[i];
-        auto b=a*xyz;
-        for(auto &row:b.m) {
-            double sum=row[0]+row[1]+row[2];
-            if(abs(sum)<1e-8) return Matrix{};
-            for(auto &x:row) x/=sum;
-        }
-        return b;
-    };
     Matrix inv,dummy;
     auto reference=camera(base);
     return reference.invert(dummy) && camera(profile).invert(inv) && (inv*reference).save(adjustment);

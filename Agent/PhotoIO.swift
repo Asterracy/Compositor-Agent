@@ -89,6 +89,9 @@ extension PhotoBuffer {
         if RawImporter.matches(url) {
             let sliders = raw ?? Fields([:])
             var noise = sliders.has("aiDenoise") ? try NoisePass(sliders.child("aiDenoise"),raw:true) : nil
+            if var pass=noise, pass.domain=="joint" {
+                return try pass.joint(url,sliders,limit:limit,job:job)
+            }
             let rawFilter = noise != nil ? try noise?.decoder(url) : CIRAWFilter(imageURL:url)
             guard let filter = rawFilter else { throw Problem("Apple RAW decoder unavailable for this file") }
             let native = filter.nativeSize

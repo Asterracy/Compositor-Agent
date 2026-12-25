@@ -118,6 +118,15 @@ CPSkinShift cp_skin_shift(CPImage before, CPImage after);
 typedef struct { double sum, spill; int64_t isolated, selected, perimeter, fractional; } CPMaskQuality;
 CPMaskQuality cp_mask_quality(const float *mask, const float *limit, int32_t width, int32_t height);
 
+typedef struct {
+    int32_t width,height,orientation;
+    float white,red,green,blue;
+} CPSensor;
+int32_t cp_sensor(const uint8_t *data, size_t length, CPSensor *info);
+int32_t cp_joint(const uint8_t *data, size_t length, CPImage out, CPNoise config,
+                 float kelvin, const float *gains, CPNoiseStats *stats);
+int32_t cp_camera_matrix(const float *profile, float *toP3);
+
 #ifdef __cplusplus
 }
 #endif

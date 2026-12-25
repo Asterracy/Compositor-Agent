@@ -142,6 +142,27 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual(info["asShot"]["aiDenoise"]["domain"],"bayer")
         self.assertEqual(original,path.read_bytes())
 
+    def test_joint(self):
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Windows"))
+        from fixture import dng
+        path = self.root/"ramp.dng"
+        dng(path,512,384,orientation=6)
+        original = path.read_bytes()
+        raw=dict(aiDenoise=dict(domain="joint",sigma=.002,color=0))
+        info = self.render([],photo={},input=str(path),raw=raw,exports=["exr"])
+        self.assertEqual(info["asShot"]["aiDenoise"]["domain"],"jointBayer")
+        self.assertEqual((info["width"],info["height"]),(384,512))
+        with OpenEXR.File(str(self.out/"result.exr")) as file:
+            image = file.channels()["RGBA"].pixels
+            expected = (2000+np.arange(512)*23000/512)/65535
+            np.testing.assert_allclose(image[:,120,0],expected,atol=.003)
+            np.testing.assert_allclose(image[:,120,2],expected,atol=.003)
+        self.assertEqual(original,path.read_bytes())
+        self.out=self.root/"joint-proxy"
+        draft = self.render([],photo={},input=str(path),raw=raw,mode="proxy",preview=256)
+        self.assertEqual(draft["proxy"]["original"],[384,512])
+        self.assertEqual((draft["width"],draft["height"]),(192,256))
+
     def test_neural(self):
         info = self.render([dict(op="aiDenoise",sigma=.02),dict(op="superResolution")],photo={})
         self.assertEqual(info["nodes"][0]["denoise"]["domain"],"linearRGB")
