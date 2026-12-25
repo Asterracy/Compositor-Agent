@@ -333,6 +333,7 @@
     "hdrMerge": "Frame ev relative to base: +1 is twice as bright. Omit ev for overlap measurement. Linear exposure-weighted merge. deghost 0..1, white 0.01..256. Export EXR to retain radiance or follow with toneMap for SDR.",
     "focusStack": "Modified Laplacian fusion on the base grid. radius 1..64 px, sharpness 1..8, default similarity registration for focus breathing.",
     "panorama": "Supply overlapping frames in capture order. Default projective alignment, feather 0..10000, matchExposure bool true. projection planar or cylindrical with focalPixels. Output expands to include all frames. Transparent corners may be cropped.",
-    "lutSize": "Optional 2..65. Bake active global color steps into grade.cube on a red-fastest display-encoded P3 grid. Excludes RAW decode and output ICC. Masked and spatial steps cannot be represented. Film requires grain, bloom and halation explicitly zero."
+    "lutSize": "Optional 2..65. Bake active global color steps into grade.cube on a red-fastest display-encoded P3 grid. Excludes RAW decode and output ICC. Masked and spatial steps cannot be represented. Film requires grain, bloom and halation explicitly zero.",
+    "maskCheck": "Step with mask or blendIf, or repair region: {within:mask,maxOutside:0.01}. Check the fraction of selected coverage exceeding the allowed matte. No effect on pixels. Read quality.maskChecks. Skin color warnings compare warm sample hues and are a review aid."
   }
 }

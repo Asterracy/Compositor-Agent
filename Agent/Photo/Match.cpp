@@ -113,3 +113,33 @@ void cp_skin_balance(CPImage a,CPImage old,const float *mask,const float *gains,
         }
     });
 }
+
+// Measure the same pixels before and after. A strong cast can move a pixel
+// entirely outside the original hue sector, so do not reselect on the result.
+CPSkinShift cp_skin_shift(CPImage a,CPImage b) {
+    CPSkinShift stats{};
+    if(a.w!=b.w || a.h!=b.h) return stats;
+    int k=max(1,max(a.w,a.h)/512);
+    int count=0;
+    for(int y=0;y<a.h;y+=k) for(int x=0;x<a.w;x+=k) {
+        if(at(a,x,y)[3]<.5f || at(b,x,y)[3]<.5f) continue;
+        count++;
+        RGB v=display(sample(a,x,y));
+        float weight=skin(v);
+        if(weight<=0) continue;
+        RGB after=display(sample(b,x,y));
+        float angle=abs(hue(after)-hue(v));
+        float shift=min(angle,1-angle)*360*ramp(.04f,.12f,after.sat());
+        stats.mass+=weight;
+        stats.shifted+=weight*(shift>15);
+        stats.degrees+=weight*shift;
+        stats.saturation+=weight*(after.sat()-v.sat());
+    }
+    if(stats.mass>0) {
+        stats.shifted/=stats.mass;
+        stats.degrees/=stats.mass;
+        stats.saturation/=stats.mass;
+        stats.mass/=count;
+    }
+    return stats;
+}

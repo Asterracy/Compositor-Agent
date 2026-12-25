@@ -130,6 +130,7 @@ extension DocumentJob {
         let assess = try f.take("assess",compare)
         let review = try PhotoReview(f)
         var baseline:Object?
+        var baselineImage:PhotoBuffer?
         let masks: [String] = try f.take("masks",[])
         guard masks.count <= 32 else { throw Problem("At most 32 masks") }
         if f.has("_proxy") {
@@ -157,7 +158,11 @@ extension DocumentJob {
         if mode == "run" && (compare || assess) {
             let original = try await exporter.render(job.snapshot)
             info["before"] = try await job.preview(original,side,compare ? dir.appendingPathComponent("before.png") : nil)
-            if assess { baseline = try await review.measure(PhotoReview.sample(original.image,side:side)) }
+            if assess {
+                let sample = try PhotoReview.sample(original.image,side:side)
+                baselineImage = sample
+                baseline = try await review.measure(sample)
+            }
         }
         for (i,item) in steps.enumerated() {
             step = i
@@ -182,7 +187,7 @@ extension DocumentJob {
             let sample = try GuidedMatte.levels(of:mask.image,width:min(512,mask.image.width),height:min(512,mask.image.height))
             let coverage = sample.reduce(0.0){ $0+Double($1) }/Double(sample.count)
             maskReport.append(["layer":name,"file":"selection-\(i).png", "coverage":coverage,
-                "edgeCheck":PhotoReview.edges(sample,width:min(512,mask.image.width),height:min(512,mask.image.height)),
+                "edgeCheck":PhotoReview.maskQuality(sample,width:min(512,mask.image.width),height:min(512,mask.image.height)),
                 "width":mask.image.width,"height":mask.image.height])
             if mode == "run" {
                 try await exporter.pngData(ExportRaster(image:mask.image)).write(to:dir.appendingPathComponent("selection-\(i).png"),options:.withoutOverwriting)
@@ -211,8 +216,10 @@ extension DocumentJob {
         }
         guard mode == "run" else { return info }
         if assess || !review.requested.isEmpty {
-            let analysis = try await review.measure(PhotoReview.sample(raster.image,side:side),writing:dir)
-            info["quality"] = review.assess(baseline,analysis,info["quality"] as? Object)
+            let analysis = try await review.measure(PhotoReview.sample(raster.image,side:side),writing:dir,reference:baselineImage)
+            var report = review.assess(baseline,analysis,info["quality"] as? Object)
+            PhotoReview.addMaskChecks(maskReport.compactMap { $0["edgeCheck"] as? Object },to:&report)
+            info["quality"] = report
         }
         var outputs:Object = [:]
         for (i,r) in regions.enumerated() {

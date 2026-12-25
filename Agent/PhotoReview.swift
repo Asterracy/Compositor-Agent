@@ -26,7 +26,7 @@ struct PhotoReview {
         return result
     }
 
-    func measure(_ sample:PhotoBuffer, writing dir:URL? = nil) async throws -> Object {
+    func measure(_ sample:PhotoBuffer, writing dir:URL? = nil, reference:PhotoBuffer? = nil) async throws -> Object {
         var hist = [UInt32](repeating:0,count:16384)
         let m = sample.withFrame { cp_review($0,matrix,&hist) }
         func fraction(_ k:Int64) -> Double { Double(k)/Double(max(1,m.visible)) }
@@ -39,6 +39,12 @@ struct PhotoReview {
             "bandingCandidates":density(m.steps),"rimCandidates":Double(m.halos)/Double(max(1,m.edges)),
             "strongEdges":m.edges
         ]
+        if let reference, reference.w==sample.w, reference.h==sample.h {
+            let stats = reference.withFrame { base in sample.withFrame { cp_skin_shift(base,$0) } }
+            info["skinColor"] = ["basis":"Original warm color sample, not face recognition",
+                "fraction":stats.mass,"meanHueChange":stats.degrees,
+                "over15Degrees":stats.shifted,"saturationDelta":stats.saturation]
+        }
         if let dir {
             for name in requested {
                 let url = dir.appendingPathComponent("scope-"+name+(name == "histogram" ? ".json" : ".png"))
@@ -75,6 +81,10 @@ struct PhotoReview {
         if same, metric(before,"detail")>0.004, metric(after,"detail") < metric(before,"detail")*0.6 {
             flags.append("review_detail_loss")
         }
+        if let skin = after["skinColor"] as? Object, metric(skin,"fraction")>0.003,
+           metric(skin,"over15Degrees")>0.35 || abs(metric(skin,"saturationDelta"))>0.22 {
+            flags.append("review_skin_color")
+        }
         if increased("highChroma",0.05) { flags.append("review_saturation") }
         if let c = after["channelWhite"] as? [Double], (c.max() ?? 0)>0.01 { flags.append("review_channel_limits") }
         if metric(after,"shadowFloor")>0.02 { flags.append("review_black_floor") }
@@ -84,22 +94,35 @@ struct PhotoReview {
         return quality
     }
 
-    static func edges(_ m:[Float], width:Int, height:Int) -> Object {
-        var isolated = 0, perimeter = 0, selected = 0, fractional = 0
-        for i in m.indices {
-            if m[i] > 0.05 && m[i] < 0.95 { fractional += 1 }
-            if m[i] < 0.5 { continue }
-            selected += 1
-            if i%width==0 || i%width==width-1 || i<width || i>=width*(height-1) { continue }
-            let count = [m[i-1],m[i+1],m[i-width],m[i+width]].filter { $0 >= 0.5 }.count
-            if count == 0 { isolated += 1 }
-            if count < 4 { perimeter += 1 }
-        }
+    static func maskQuality(_ m:[Float], width:Int, height:Int, limit:[Float]? = nil, maxOutside:Double = 0.01) -> Object {
+        let stats:CPMaskQuality
+        if let limit { stats = cp_mask_quality(m,limit,Int32(width),Int32(height)) }
+        else { stats = cp_mask_quality(m,nil,Int32(width),Int32(height)) }
+        let n = Double(width*height)
         var flags = [String]()
-        if !m.contains(where:{ $0>0.01 }) { flags.append("empty_mask") }
-        if !m.contains(where:{ $0<0.99 }) { flags.append("full_mask") }
-        if isolated>4 && isolated*100>selected { flags.append("review_mask_speckles") }
-        return ["edgePixels":perimeter,"isolatedPixels":isolated,"softFraction":Double(fractional)/Double(m.count),"flags":flags]
+        if stats.sum<=0.001 { flags.append("empty_mask") }
+        if stats.sum>=n-0.001 { flags.append("full_mask") }
+        if stats.isolated>4 && stats.isolated*100>stats.selected { flags.append("review_mask_speckles") }
+        var info:Object = ["edgePixels":stats.perimeter,"isolatedPixels":stats.isolated,
+                           "softFraction":Double(stats.fractional)/n,"coverage":stats.sum/n]
+        if limit != nil {
+            let fraction = stats.spill/max(1e-9,stats.sum)
+            info["outsideFraction"] = fraction
+            info["maxOutside"] = maxOutside
+            if fraction>maxOutside { flags.append("review_mask_leakage") }
+        }
+        info["flags"] = flags
+        return info
+    }
+
+    static func addMaskChecks(_ checks:[Object],to quality:inout Object) {
+        if checks.isEmpty { return }
+        quality["maskChecks"] = checks
+        var flags = quality["flags"] as? [String] ?? []
+        for check in checks {
+            for flag in check["flags"] as? [String] ?? [] where !flags.contains(flag) { flags.append(flag) }
+        }
+        quality["flags"] = flags
     }
 
     static func outputFlags(_ checks:Object) -> [String] {

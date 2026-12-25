@@ -102,6 +102,10 @@ extension DocumentJob {
         default: throw Problem("Use preview for \(op). Proxy mode supports photo grading on a fixed grid.")
         }
         if row["effects"] != nil { throw Problem("Use preview for layer effects") }
+        if var check = row["maskCheck"] as? Object, let within = check["within"] as? Object {
+            check["within"] = try region(within)
+            row["maskCheck"] = check
+        }
         for key in ["mask","region","skinMask"] {
             if let data = row[key] as? Object { row[key] = try region(data) }
         }

@@ -113,6 +113,11 @@ int32_t cp_lut_write(CPImage image, int32_t n, const char *path);
 typedef struct { int32_t status, matches; uint32_t bytes; } CPICC;
 CPICC cp_icc(const uint8_t *file, size_t length, const uint8_t *expected, size_t expectedLength);
 
+typedef struct { double mass, shifted, degrees, saturation; } CPSkinShift;
+CPSkinShift cp_skin_shift(CPImage before, CPImage after);
+typedef struct { double sum, spill; int64_t isolated, selected, perimeter, fractional; } CPMaskQuality;
+CPMaskQuality cp_mask_quality(const float *mask, const float *limit, int32_t width, int32_t height);
+
 #ifdef __cplusplus
 }
 #endif

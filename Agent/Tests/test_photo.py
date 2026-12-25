@@ -56,6 +56,18 @@ class PhotoTests(unittest.TestCase):
         self.assertLess(levels[:,10].max(),2)
         self.assertAlmostEqual(levels[48,128],126,delta=4)
 
+    def test_quality_audit(self):
+        Image.new("RGB",(128,80),(186,112,69)).save(self.source)
+        step = dict(op="channelMixer",matrix=[[0,0,1],[0,1,0],[1,0,0]],
+                    mask=dict(kind="rect",x=0,y=0,width=96,height=80),
+                    maskCheck=dict(within=dict(kind="rect",x=0,y=0,width=64,height=80)))
+        report = self.render([step],photo={})
+        quality = report["quality"]
+        self.assertIn("review_skin_color",quality["flags"])
+        self.assertIn("review_mask_leakage",quality["flags"])
+        self.assertAlmostEqual(quality["maskChecks"][0]["outsideFraction"],1/3,delta=.01)
+        self.assertFalse((self.out/"selection-0.png").exists())
+
     def test_scopes(self):
         kinds = ["parade","vectorscope","waveform","gamut","falseColor","histogram"]
         report = self.render([dict(op="exposure",exposure=2)],scopes=kinds,exports=["png16","tiff16"])

@@ -66,16 +66,31 @@ final class PhotoJob {
         return frame
     }
 
-    func saveMask(_ levels:[Float],_ name:String,_ image:PhotoBuffer) async throws {
-        guard let i = masks.firstIndex(of:name) else { return }
+    var assessMasks = false
+    var maskChecks = [Object]()
+
+    func saveMask(_ levels:[Float],_ name:String,_ image:PhotoBuffer,check:Fields? = nil) async throws {
+        let index = masks.firstIndex(of:name)
+        if !assessMasks && index==nil && check==nil { return }
+        var limit:[Float]?
+        var maxOutside = 0.01
+        if let check {
+            limit = try await mask(check.child("within"),image)
+            maxOutside = try check.number("maxOutside",0.01,0...1)
+            try check.finish()
+        }
+        var stats = PhotoReview.maskQuality(levels,width:image.w,height:image.h,limit:limit,maxOutside:maxOutside)
+        stats["name"] = name
+        maskChecks.append(stats)
+        guard let i=index else { return }
         guard !selections.contains(where:{ $0["layer"] as? String == name }) else { throw Problem("Ambiguous mask \(name)") }
-        let mask = try GuidedMatte.image(levels,width:image.w,height:image.h)
-        let w = min(512,image.w), h = min(512,image.h)
-        let small = try GuidedMatte.levels(of:mask,width:w,height:h)
         let file = "selection-\(i).png"
-        selections.append(["layer":name,"file":file,"coverage":small.reduce(0.0){ $0+Double($1) }/Double(small.count),
-            "width":image.w,"height":image.h,"edgeCheck":PhotoReview.edges(small,width:w,height:h)])
-        if let directory { try await png(mask,directory.appendingPathComponent(file)) }
+        selections.append(["layer":name,"file":file,"coverage":stats["coverage"]!,
+            "width":image.w,"height":image.h,"edgeCheck":stats])
+        if let directory {
+            let mask = try GuidedMatte.image(levels,width:image.w,height:image.h)
+            try await png(mask,directory.appendingPathComponent(file))
+        }
     }
 
     func png(_ image:CGImage,_ url:URL) async throws {
@@ -107,9 +122,15 @@ final class PhotoJob {
             job.warnings.append("RAW draft. Replay recipe.json for the full frame.")
         }
         var baseline:Object?
+        var baselineImage:PhotoBuffer?
+        assessMasks = assess || !review.requested.isEmpty
         if compare || assess {
             info["before"] = try await preview(current,compare ? "before.png" : nil)
-            if assess { baseline = try await review.measure(PhotoReview.sample(current.image(),side:side)) }
+            if assess {
+                let sample = try PhotoReview.sample(current.image(),side:side)
+                baselineImage = sample
+                baseline = try await review.measure(sample)
+            }
         }
         current = try await evaluate(current,sourceKey)
         if let lutSize { info["lut"] = try await exportCube(lutSize) }
@@ -134,10 +155,12 @@ final class PhotoJob {
             let stats = try await preview(current,"preview.png")
             info["stats"] = stats
             let sample = try PhotoReview.sample(current.image(),side:side)
-            if assess || !review.requested.isEmpty {
-                let analysis = try await review.measure(sample,writing:directory)
+            if assessMasks || !maskChecks.isEmpty {
+                let analysis = try await review.measure(sample,writing:directory,reference:baselineImage)
                 let basic = (info["before"] as? Object).map { job.assessment($0,stats) }
-                info["quality"] = review.assess(baseline,analysis,basic)
+                var report = review.assess(baseline,analysis,basic)
+                PhotoReview.addMaskChecks(maskChecks,to:&report)
+                info["quality"] = report
             }
             if let proof {
                 let simulated = try PhotoBuffer(proof.convert(sample,bits:16))

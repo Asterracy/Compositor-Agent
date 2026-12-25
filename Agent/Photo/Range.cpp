@@ -39,3 +39,21 @@ void cp_combine(float *a, const float *b, size_t count, int32_t mode) {
         }
     }
 }
+
+CPMaskQuality cp_mask_quality(const float *mask,const float *limit,int32_t w,int32_t h) {
+    CPMaskQuality stats{};
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
+        int i=y*w+x;
+        float t=mask[i];
+        stats.sum+=t;
+        if(limit) stats.spill+=max(0.f,t-limit[i]);
+        if(t>.05f && t<.95f) stats.fractional++;
+        if(t<.5f) continue;
+        stats.selected++;
+        if(x==0 || y==0 || x==w-1 || y==h-1) continue;
+        int neighbors=(mask[i-1]>=.5f)+(mask[i+1]>=.5f)+(mask[i-w]>=.5f)+(mask[i+w]>=.5f);
+        stats.isolated+=neighbors==0;
+        stats.perimeter+=neighbors<4;
+    }
+    return stats;
+}

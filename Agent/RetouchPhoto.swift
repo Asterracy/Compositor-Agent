@@ -43,11 +43,11 @@ extension PhotoBuffer {
 }
 
 extension PhotoJob {
-    func repair(_ input:PhotoBuffer, from other:PhotoBuffer?, _ f:Fields, _ name:String) async throws -> PhotoBuffer {
+    func repair(_ input:PhotoBuffer, from other:PhotoBuffer?, _ f:Fields, _ name:String, check:Fields?) async throws -> PhotoBuffer {
         let source = other ?? input
         guard source.w==input.w, source.h==input.h else { throw Problem("Repair requires matching sampling grids") }
         let mask = try await self.mask(f.child("region"),input)
-        try await saveMask(mask,name,input)
+        try await saveMask(mask,name,input,check:check)
         var q = CPRepair()
         q.sampled = other == nil ? 0 : 1
         let mode = try f.option("method","heal",["heal","patch","clone"])

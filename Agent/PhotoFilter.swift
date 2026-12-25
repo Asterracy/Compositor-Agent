@@ -111,12 +111,16 @@ extension PhotoJob {
         let f = Fields(item)
         let op:String = try f.take("op")
         let name = try f.take("name","\(index)-\(op)")
+        let check = f.has("maskCheck") ? try f.child("maskCheck") : nil
+        if check != nil && !f.has("mask") && !f.has("blendIf") && op != "repair" {
+            throw Problem("maskCheck requires a mask, Blend If or repair region")
+        }
         if op=="extract" {
             let matte = try await mask(f.child("mask"),input)
             let radius = Int32(try f.number("radius",16,1...128))
             let amount = Float(try f.number("decontaminate",0,0...1))
             try f.finish()
-            try await saveMask(matte,name,input)
+            try await saveMask(matte,name,input,check:check)
             input.withFrame { cp_extract($0,matte,radius,amount) }
             nodes.append(["name":name,"op":op,"bits":32,"width":input.w,"height":input.h])
             return try input.checked()
@@ -139,7 +143,7 @@ extension PhotoJob {
             result = matched.0
             diagnostics = matched.1
         } else if op=="repair" {
-            result = try await repair(input,from:other,f,name)
+            result = try await repair(input,from:other,f,name,check:check)
         } else if op=="lensProfile" {
             let corrected = try lens(f,input)
             result = corrected.0
@@ -188,7 +192,7 @@ extension PhotoJob {
                 if let mask = levels { cp_combine(&selection,mask,input.count,1) }
                 levels = selection
             }
-            if let levels, op != "repair" { try await saveMask(levels,name,input) }
+            if let levels, op != "repair" { try await saveMask(levels,name,input,check:check) }
             input.withFrame { base in result.withFrame { top in
                 if let levels { cp_composite(base,top,levels,opacity,blend) }
                 else { cp_composite(base,top,nil,opacity,blend) }

@@ -220,7 +220,7 @@ extension PhotoJob {
             let name = try Fields(step.item).take("name",step.id)
             let measured = ["smartObject","match","aiDenoise","lensProfile","calibrate","cameraProfile",
                             "hdrMerge","focusStack","panorama"]
-            let cacheable = masks.isEmpty && !measured.contains(step.item["op"] as? String ?? "")
+            let cacheable = masks.isEmpty && step.item["maskCheck"] == nil && !measured.contains(step.item["op"] as? String ?? "")
             if !step.enabled {
                 output = input
                 nodes.append(["name":name,"op":step.item["op"]!,"enabled":false])

@@ -328,6 +328,23 @@ static void stacking() {
     assert(at(other.frame,96,64)[3]>.99f);
 }
 
+static void qualityChecks() {
+    Image a(256,16),b(256,16);
+    std::vector<float> selection(4096),limit(4096);
+    for(int j=0;j<16;j++) for(int i=0;i<256;i++) {
+        a.set(i,j,{.41f,.2f,.095f}); b.set(i,j,{.08f,.31f,.48f});
+        selection[j*256+i]=i>=64;
+        limit[j*256+i]=i>=128;
+    }
+    auto shift=cp_skin_shift(a.frame,b.frame);
+    assert(shift.mass>.9 && shift.degrees>90 && shift.shifted>.98);
+    auto unchanged=cp_skin_shift(a.frame,a.frame);
+    near(unchanged.degrees,0); near(unchanged.saturation,0);
+    auto mask=cp_mask_quality(selection.data(),limit.data(),256,16);
+    near(mask.spill/mask.sum,1.f/3);
+    assert(mask.isolated==0 && mask.perimeter==14 && mask.selected==3072);
+}
+
 int main() {
     masks();
     grading();
@@ -340,5 +357,6 @@ int main() {
     matching();
     film();
     stacking();
+    qualityChecks();
     std::puts("Photo kernels passed");
 }
